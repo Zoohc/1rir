@@ -9,7 +9,7 @@ import { Count, Peak, Rings, Rise, Splash, burst } from "./fx";
 import { hold } from "./live";
 import { again, isLink, join, linkText, login, reached, same, site, useCloud, type Entry } from "./cloud";
 import { canFolder, connect, resume, take, takeText, useDisk } from "./disk";
-import { blob, calendar, card, give } from "./share";
+import { calendar, give, picture } from "./share";
 
 const KIND: Record<Kind, string> = { w: "웜업세트", t: "탑세트", m: "본세트" }, KG: Record<Kind, string> = { w: "저중량", t: "고중량", m: "중간중량" }, KINDS: Kind[] = ["w", "t", "m"];
 const two = (n: number) => String(n).padStart(2, "0");
@@ -131,7 +131,9 @@ function Workout({ leave, done, view, add }: { leave: () => void; done: (s: Sess
 
 // ── 완료: 고리 셋, 총 kg, 한 종목 ───────────────────
 function Done({ s, close, edit }: { s: Session; close: () => void; edit: () => void }) {
-  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(0), [file, share] = useCard(s, 3200), r = S.rings(s);
+  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(0), [look, setLook] = useState(false), r = S.rings(s);
+  // 축하 움직임이 끝나면 공유 이미지를 미리 만들어 둔다
+  useEffect(() => { const t = setTimeout(() => { const q = S.get().settings; picture(s, q.theme === "white", !!q.tint).catch(() => {}); }, 3200); return () => clearTimeout(t); }, [s]);
   const calls = useMemo(() => Object.fromEntries(review(s, st.sessions, (id) => find(id), S.coachingOn(st)).filter((q) => q.to !== undefined && q.from !== undefined && q.to !== q.from).map((q) => [q.ex, { dir: q.to! > q.from! ? "up" : "down", from: q.from!, to: q.to!, why: "" } as Call])), [s]); // eslint-disable-line
   const mid = useRef<HTMLDivElement>(null); useEffect(() => { const t = setTimeout(() => setN(v), 700), u = setTimeout(() => burst(mid.current, { far: 200, n: 36 }), 1700); return () => { clearTimeout(t); clearTimeout(u); }; }, [v]);
   return <main className="page fin"><header className="top"><Ico n="x" label="닫기" s={26} onClick={close} /><span />{!canFolder && <Ico n="save" label="맥으로 보낼 파일 저장" s={24} onClick={saveFile} />}<Ico n="pen" label="기록 수정" s={24} onClick={edit} /></header>
@@ -141,14 +143,19 @@ function Done({ s, close, edit }: { s: Session; close: () => void; edit: () => v
       <div className="legend">{["종목", "세트", "횟수"].map((t, k) => <span key={t}><i className={`r${k}`} />{t}<b>{Math.round(r[k] * 100)}%</b></span>)}</div>
       {s.ex.map((x, k) => <div className="did" key={x.uid} style={css({ "--i": k })}><Thumb e={find(x.ex)} size={52} /><b>{exName(x.ex)}</b><Arrow c={calls[x.ex]} /><span>{S.bestText(x)}</span></div>)}
     </div>
-    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="이미지 공유" disabled={!file} onClick={share}>{file ? <Icon n="share" s={34} w={2.2} /> : <i className="spin" />}</Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
+    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="공유 이미지 보기" onClick={() => setLook(true)}><Icon n="share" s={34} w={2.2} /></Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
+    {look && <Preview s={s} close={() => setLook(false)} />}
   </main>;
 }
-/** 공유 이미지를 미리 만들어 둔다 */
-function useCard(s: Session, late = 250): [boolean, () => void] {
-  const theme = use((q) => q.settings.theme), file = useRef<Blob | null>(null), [ok, set] = useState(false);
-  useEffect(() => { let live = true; set(false); const t = setTimeout(() => card(s, theme === "white").then(blob).then((b) => { if (live) { file.current = b; set(true); } }).catch(() => toast("이미지를 만들지 못했어요")), late); return () => { live = false; clearTimeout(t); }; }, [s, theme]);
-  return [ok, () => { if (file.current) give(file.current, `1RIR_${S.dateOf(s.start).slice(0, -2).replaceAll(".", "-")}.png`); }];
+/** 보내기 전에 완성된 그림을 크게 본다. 바탕과 자극 부위 색을 여기서만 바꿔 볼 수 있다 */
+function Preview({ s, close }: { s: Session; close: () => void }) {
+  const g = S.get().settings, [light, setLight] = useState(g.theme === "white"), [tint, setTint] = useState(!!g.tint), [pic, setPic] = useState<{ url: string; file: Blob } | null>(null), [busy, setBusy] = useState(true);
+  useEffect(() => { let live = true; setBusy(true); picture(s, light, tint).then((p) => { if (live) { setPic(p); setBusy(false); } }).catch(() => { if (live) { setBusy(false); toast("이미지를 만들지 못했어요"); } }); return () => { live = false; }; }, [s, light, tint]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && close(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [close]);
+  return <main className="page shot" role="dialog" aria-label="공유 이미지 미리보기"><header className="top"><Ico n="x" label="닫기" s={26} onClick={close} /><span /></header>
+    <div className="frame"><div className={`paper ${light ? "light" : ""} ${busy ? "busy" : ""}`}>{pic && <img key={pic.url} src={pic.url} alt={`${S.dateOf(s.start)} ${s.name} 공유 이미지`} />}{busy && <i className="spin" />}</div></div>
+    <nav className="dock"><Ico n="half" label={light ? "어두운 바탕으로" : "밝은 바탕으로"} on={light} s={26} onClick={() => setLight(!light)} /><Btn className="go" label="공유" disabled={busy || !pic} onClick={() => give(pic!.file, `1RIR_${S.dateOf(s.start).slice(0, -2).replaceAll(".", "-")}.png`)}><Icon n="share" s={34} w={2.2} /></Btn><Ico n="tint" label={tint ? "자극 부위 흑백으로" : "자극 부위 컬러로"} on={tint} s={26} onClick={() => setTint(!tint)} /></nav>
+  </main>;
 }
 
 // ── 지난 기록 하루: 읽기, 연필을 누르면 고치기 ────────────────
@@ -177,7 +184,7 @@ function Record({ id, open, close, pick }: { id: string; open?: boolean; close: 
     <Sheet open={bin} close={() => setBin(false)}><Btn className="cta" label="이 기록 삭제" onClick={() => { S.removeSession(id); toast("삭제됨"); }}><Icon n="trash" s={24} />{S.dateOf(s.start).slice(5)} 삭제</Btn></Sheet>
   </main>;
 }
-const Foot = ({ s }: { s: Session }) => { const [ok, share] = useCard(s); return <nav className="dock slim"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Ico n="share" label="이미지 공유" s={26} disabled={!ok} onClick={share} /></nav>; };
+const Foot = ({ s }: { s: Session }) => { const [look, setLook] = useState(false); return <><nav className="dock slim"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Ico n="share" label="공유 이미지 보기" s={26} onClick={() => setLook(true)} /></nav>{look && <Preview s={s} close={() => setLook(false)} />}</>; };
 
 /** 달력: 운동한 날은 찬 동그라미. 누르면 그날 기록 */
 function Month({ ss, one }: { ss: Session[]; one: (s: Session) => void }) {
