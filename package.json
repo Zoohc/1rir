@@ -5,7 +5,8 @@
   "scripts": {
     "test": "tsx tools/coach.test.mts",
     "dev": "vite",
-    "build": "tsc -p . && vite build && node tools/sw.mjs"
+    "build": "tsc -p . && vite build && node tools/sw.mjs",
+    "build:mate": "tsc -p . && vite build --mode mate --base /1rir/mate/ --outDir dist-mate && node tools/mate.mjs && node tools/sw.mjs dist-mate 1rirm"
   },
   "keywords": [],
   "author": "",

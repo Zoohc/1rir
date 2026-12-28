@@ -19,7 +19,7 @@ SITE=$(pick sitekey < list.json)
 SECRET=$(w turnstile widget get "$SITE" --json | pick secret)
 [ -n "$SITE" ] && [ -n "$SECRET" ] || { echo "사람 확인을 만들지 못했어요. 위에 나온 글을 Claude 에게 보여 주세요."; exit 1; }
 echo "3/3 올리는 중"
-printf '%s' "$SECRET" | w secret put TURNSTILE >/dev/null
 w deploy --var "SITE:$SITE" >/dev/null
+printf '%s' "$SECRET" | w secret put TURNSTILE >/dev/null
 w d1 execute one-rir --remote --yes --command "DELETE FROM door WHERE name='login'" >/dev/null
 echo "끝. 폰에서 1RIR 을 열고 로그인하세요."

@@ -3,13 +3,14 @@
 //   기록/*.md      하루에 하나. 앱이 없어도 읽을 수 있고, 붙여넣으면 다시 기록이 된다
 //   백업/*.json    날마다 하나, 최근 14개
 // 폴더에 들어온 다른 json·txt·md·zip(예: 아이폰에서 저장한 파일)은 읽어서 합친다.
+import { NS, WORKER } from "./site";
 import { useSyncExternalStore } from "react";
 import * as S from "./store";
 import { unzip } from "./legacy";
 import { unpack } from "./pack";
 
 type Dir = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle>; queryPermission(o: object): Promise<string>; requestPermission(o: object): Promise<string> };
-const db = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open("1rir", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const db = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open(NS, 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const kv = async <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest): Promise<T> => { const d = await db(); return new Promise((ok, no) => { const q = f(d.transaction("kv", mode).objectStore("kv")); q.onsuccess = () => { ok(q.result as T); d.close(); }; q.onerror = () => { no(q.error); d.close(); }; }); };
 const read = <T,>(k: string) => kv<T | undefined>("readonly", (s) => s.get(k)), write = (k: string, v: unknown) => kv("readwrite", (s) => s.put(v, k));
 
@@ -53,12 +54,12 @@ async function push() {
 let run: Promise<void> = Promise.resolve();
 const sync = (both: boolean) => (run = run.then(async () => {
   if (!dir) return; say({ at: "busy", name: dir.name });
-  try { await navigator.locks.request("1rir-disk", async () => { if (both) await pull(); await push(); }); say({ at: "on", name: dir!.name }); }
+  try { await navigator.locks.request(`${NS}-disk`, async () => { if (both) await pull(); await push(); }); say({ at: "on", name: dir!.name }); }
   catch (e) { say({ at: (e as Error).name === "NotAllowedError" ? "ask" : "err", name: dir!.name }); }
 }));
 /** 폴더 고르기. 이미 1RIR 파일이 있으면 합친다 */
 export async function connect() {
-  try { dir = (await (window as unknown as { showDirectoryPicker(o: object): Promise<Dir> }).showDirectoryPicker({ id: "one-rir", ...RW })); } catch { return false; }
+  try { dir = (await (window as unknown as { showDirectoryPicker(o: object): Promise<Dir> }).showDirectoryPicker({ id: WORKER, ...RW })); } catch { return false; }
   await write("dir", dir); await write("sigs", {}); await write("seen", {}); await sync(true); return disk.at === "on";
 }
 export async function resume() { if (!dir) return connect(); if ((await dir.requestPermission(RW)) === "granted") { await sync(true); return true; } return false; }
