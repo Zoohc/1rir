@@ -1,0 +1,94 @@
+export type Load = "barbell" | "dumbbell" | "machine" | "cable" | "body";
+export interface Exercise {
+  id: string; name: string; motion?: string; main: string;
+  /** 근육 묶음 → 기여도. 0.5 이상이면 주간 세트에 1, 아니면 0.5 로 센다 */
+  muscles: Record<string, number>;
+  kind: "compound" | "iso"; load: Load;
+  /** 적은 kg 에 곱할 수: 덤벨 두 개·한 팔씩 = 2 */
+  mult: number; step: number; bias: "stretch" | "mid" | "short"; cues: string[]; custom?: boolean;
+}
+const K = (id: string, name: string, main: string, muscles: Exercise["muscles"], kind: Exercise["kind"], load: Load, mult: number, step: number, bias: Exercise["bias"], cues: string[]): Exercise => ({ id, name, motion: id, main, muscles, kind, load, mult, step, bias, cues });
+const C = "compound", I = "iso";
+
+export const LIBRARY: Exercise[] = [
+  K("machine_press", "해머 체스트 프레스", "chest", { chest: 1, triceps: 0.45, deltoid_anterior: 0.5 }, C, "machine", 1, 5, "short", ["날개뼈 모아 패드에 고정", "손잡이는 가슴 중앙 높이", "끝에서 가슴을 짜기"]),
+  K("bench_press", "벤치 프레스", "chest", { chest: 1, triceps: 0.5, deltoid_anterior: 0.5 }, C, "barbell", 1, 2.5, "stretch", ["날개뼈 모으고 가슴 들기", "바를 가슴 아래쪽까지", "발로 바닥 밀기"]),
+  K("incline_db_press", "인클라인 덤벨 프레스", "chest", { pectoralis_major_clavicular: 1, chest: 0.7, deltoid_anterior: 0.6, triceps: 0.4 }, C, "dumbbell", 2, 2, "stretch", ["등받이 30도", "덤벨을 가슴 옆까지 깊게", "위에서 부딪히지 않기"]),
+  K("incline_db_fly", "인클라인 덤벨 플라이", "chest", { pectoralis_major_clavicular: 1, chest: 0.85, deltoid_anterior: 0.3 }, I, "dumbbell", 2, 1, "stretch", ["등받이 30도", "벌릴 때 팔꿈치 살짝 굽히기", "모을 때 팔 펴기"]),
+  K("pec_deck", "펙덱 플라이", "chest", { chest: 1, deltoid_anterior: 0.3 }, I, "machine", 1, 5, "short", ["손잡이는 가슴 높이", "가슴으로 팔을 모으기", "끝까지 벌렸다가"]),
+  K("push_up", "푸시업", "chest", { chest: 1, triceps: 0.5, deltoid_anterior: 0.4, serratus: 0.3 }, C, "body", 1, 2.5, "stretch", ["몸은 일직선", "가슴이 바닥에 닿기 직전까지"]),
+
+  K("one_arm_pulldown", "원암 랫 풀다운", "lats", { lats: 1, biceps: 0.4, teres_major: 0.5 }, C, "cable", 2, 2.5, "stretch", ["올릴 때 몸통을 반대로 기울이기", "팔꿈치를 옆구리로", "당길 때 같은 쪽으로 살짝"]),
+  K("neutral_pulldown", "뉴트럴 그립 랫 풀다운", "lats", { lats: 1, biceps: 0.45, teres_major: 0.5, upper_back: 0.3 }, C, "cable", 1, 5, "stretch", ["위에서 끝까지 늘리기", "팔꿈치를 아래로", "윗가슴까지 당기기"]),
+  K("wide_pulldown", "와이드 랫 풀다운", "lats", { lats: 1, upper_back: 0.45, biceps: 0.4 }, C, "cable", 1, 5, "mid", ["어깨보다 넓게 잡기", "쇄골까지 당기기", "천천히 올리기"]),
+  K("pull_up", "풀업", "lats", { lats: 1, upper_back: 0.45, biceps: 0.5 }, C, "body", 1, 2.5, "stretch", ["매달려 끝까지 늘리기", "가슴을 바로", "반동 없이"]),
+  K("straight_pulldown", "스트레이트 암 풀다운", "lats", { lats: 1, teres_major: 0.6, triceps_long: 0.3 }, I, "cable", 1, 2.5, "mid", ["상체를 살짝 숙이기", "팔은 거의 편 채로", "허벅지까지 끌어내리기"]),
+  K("tbar_row", "체스트 서포티드 티바 로우", "upper_back", { upper_back: 1, trapezius_middle: 1, trapezius_lower: 0.6, lats: 0.6, deltoid_posterior: 0.5, biceps: 0.4 }, C, "machine", 1, 5, "stretch", ["가슴을 패드에 붙이기", "아래에서 날개뼈까지 늘리기", "날개뼈를 척추로 모으기"]),
+  K("kelso_shrug", "켈소 슈러그", "upper_back", { trapezius_middle: 1, trapezius_lower: 0.7, upper_back: 0.9 }, I, "machine", 1, 5, "stretch", ["팔은 편 채로", "날개뼈만 모으기", "아래에서 끝까지 벌리기"]),
+  K("cable_row", "시티드 케이블 로우", "upper_back", { upper_back: 1, trapezius_middle: 0.9, lats: 0.7, biceps: 0.45 }, C, "cable", 1, 5, "short", ["앞에서 등을 늘리기", "배꼽으로 당기기", "상체는 크게 젖히지 않기"]),
+  K("db_row", "원암 덤벨 로우", "lats", { lats: 1, upper_back: 0.6, biceps: 0.4 }, C, "dumbbell", 2, 2, "mid", ["손과 무릎으로 지지", "팔꿈치를 골반 쪽으로", "아래에서 늘리기"]),
+
+  K("smith_ohp", "스미스 숄더 프레스", "shoulders", { deltoid_anterior: 1, deltoid_lateral: 0.6, triceps: 0.5 }, C, "barbell", 1, 2.5, "stretch", ["등받이는 거의 수직", "턱 아래까지 내리기", "허리 뜨지 않게"]),
+  K("db_ohp", "덤벨 숄더 프레스", "shoulders", { deltoid_anterior: 1, deltoid_lateral: 0.6, triceps: 0.45 }, C, "dumbbell", 2, 2, "stretch", ["귀 옆까지 내리기", "팔꿈치는 살짝 앞으로"]),
+  K("cable_lateral", "케이블 레터럴 레이즈", "shoulders", { deltoid_lateral: 1, deltoid_anterior: 0.2 }, I, "cable", 2, 1, "stretch", ["케이블은 몸 앞을 가로질러", "팔꿈치로 들어 올리기", "어깨 높이까지"]),
+  K("db_lateral", "덤벨 레터럴 레이즈", "shoulders", { deltoid_lateral: 1, deltoid_anterior: 0.2 }, I, "dumbbell", 2, 1, "short", ["상체 살짝 숙이기", "바깥으로 멀리 밀 듯", "으쓱하지 않기"]),
+  K("reverse_pec_deck", "원암 리버스 펙덱", "shoulders", { deltoid_posterior: 1, trapezius_middle: 0.3 }, I, "machine", 2, 2.5, "stretch", ["팔이 몸을 가로지르게 시작", "어깨로만 벌리기", "한 팔씩, 쉬지 않고 교대"]),
+  K("face_pull", "페이스 풀", "shoulders", { deltoid_posterior: 1, trapezius_middle: 0.6, infraspinatus: 0.6 }, I, "cable", 1, 2.5, "short", ["이마 높이로 당기기", "끝에서 손을 뒤로"]),
+
+  K("incline_curl", "서포티드 인클라인 컬", "biceps", { biceps: 1, forearm_flexors: 0.3 }, I, "dumbbell", 2, 1, "stretch", ["팔꿈치 뒤를 패드에 받치기", "팔은 몸통보다 뒤", "아래에서 끝까지 펴기"]),
+  K("preacher_curl", "프리처 컬", "biceps", { biceps: 1, forearm_flexors: 0.3 }, I, "barbell", 1, 2.5, "stretch", ["겨드랑이를 패드에", "아래에서 튕기지 않기"]),
+  K("barbell_curl", "바벨 컬", "biceps", { biceps: 1, forearm_flexors: 0.35 }, I, "barbell", 1, 2.5, "mid", ["팔꿈치 고정", "허리 반동 없이"]),
+  K("hammer_curl", "해머 컬", "biceps", { brachialis: 1, biceps: 0.7, brachioradialis: 0.8 }, I, "dumbbell", 2, 1, "mid", ["엄지가 위로", "팔꿈치 고정"]),
+  K("overhead_cable_ext", "오버헤드 케이블 익스텐션", "triceps", { triceps_long: 1, triceps: 0.85 }, I, "cable", 1, 2.5, "stretch", ["팔꿈치는 귀 옆에 고정", "머리 뒤로 깊게", "끝까지 펴기"]),
+  K("overhead_db_ext", "원암 덤벨 익스텐션", "triceps", { triceps_long: 1, triceps: 0.85 }, I, "dumbbell", 2, 1, "stretch", ["팔꿈치를 벽이나 랙에 기대기", "머리 뒤로 깊게"]),
+  K("pushdown", "케이블 푸시다운", "triceps", { triceps_lateral: 1, triceps_medial: 1, triceps_long: 0.6 }, I, "cable", 1, 2.5, "short", ["팔꿈치 옆구리에 고정", "끝까지 펴기"]),
+  K("wrist_curl", "시티드 리스트 컬", "forearms", { forearm_flexors: 1 }, I, "barbell", 1, 2.5, "stretch", ["허벅지에 팔뚝 올리기", "손가락까지 굴려 내리기"]),
+
+  K("smith_squat", "스미스 스쿼트", "quads", { quads: 1, glutes: 0.6, adductors: 0.4 }, C, "barbell", 1, 5, "stretch", ["뒤꿈치 아래 작은 원판", "상체는 세우기", "무릎을 끝까지 접기"]),
+  K("back_squat", "바벨 스쿼트", "quads", { quads: 1, glutes: 0.7, adductors: 0.5, lower_back: 0.3 }, C, "barbell", 1, 5, "stretch", ["배에 힘 주고 내려가기", "무릎은 발끝 방향", "골반이 무릎 아래까지"]),
+  K("hack_squat", "머신 핵 스쿼트", "quads", { quads: 1, glutes: 0.5 }, C, "machine", 1, 5, "stretch", ["등과 골반을 패드에", "무릎을 끝까지 접기", "위에서 무릎 잠그지 않기"]),
+  K("leg_press", "레그 프레스", "quads", { quads: 1, glutes: 0.5, adductors: 0.3 }, C, "machine", 1, 10, "stretch", ["발은 발판 아래쪽", "골반이 말리기 전까지 깊게"]),
+  K("goblet_squat", "힐 엘리베이티드 고블릿 스쿼트", "quads", { quads: 1, glutes: 0.5, adductors: 0.3 }, C, "dumbbell", 1, 2, "stretch", ["뒤꿈치 올리기", "상체 수직, 무릎 앞으로"]),
+  K("split_squat", "불가리안 스플릿 스쿼트", "glutes", { glutes: 1, quads: 0.8, adductors: 0.4 }, C, "dumbbell", 4, 2, "stretch", ["앞발은 멀리, 상체 숙이기", "뒷발은 거들 뿐", "골반을 깊게"]),
+  K("leg_extension", "레그 익스텐션", "quads", { rectus_femoris: 1, quads: 0.95 }, I, "machine", 1, 5, "short", ["등받이를 눕혀 골반 펴기", "무릎을 축에 맞추기"]),
+  K("reverse_nordic", "리버스 노르딕 컬", "quads", { rectus_femoris: 1, quads: 0.9 }, I, "body", 1, 2.5, "stretch", ["무릎부터 머리까지 일직선", "엉덩이 접지 않기", "올라올 수 있는 만큼만 뒤로"]),
+  K("sissy_squat", "시시 스쿼트", "quads", { rectus_femoris: 1, quads: 0.95 }, I, "body", 1, 2.5, "stretch", ["기둥을 가볍게 잡기", "무릎을 앞으로, 몸은 뒤로", "골반은 편 채로"]),
+  K("spanish_squat", "스패니시 스쿼트", "quads", { quads: 1 }, I, "body", 1, 2.5, "mid", ["오금에 밴드 걸기", "정강이는 수직", "상체를 세우고 앉기"]),
+  K("cable_leg_ext", "케이블 레그 익스텐션", "quads", { rectus_femoris: 0.9, quads: 1 }, I, "cable", 2, 1, "mid", ["발목 스트랩, 낮은 도르래", "무릎만 펴기", "한 다리씩"]),
+
+  K("rdl", "루마니안 데드리프트", "hamstrings", { hamstrings: 1, glutes: 0.7, lower_back: 0.45 }, C, "barbell", 1, 5, "stretch", ["무릎은 살짝만", "엉덩이를 뒤로 밀기", "바는 다리에 붙여서"]),
+  K("lying_curl", "라잉 레그 컬", "hamstrings", { hamstrings: 1, calves: 0.25 }, I, "machine", 1, 2.5, "short", ["골반을 패드에 누르기", "뒤꿈치를 엉덩이로"]),
+  K("seated_curl", "시티드 레그 컬", "hamstrings", { hamstrings: 1, calves: 0.25 }, I, "machine", 1, 2.5, "stretch", ["상체를 살짝 숙이기", "허벅지 패드 단단히", "앞에서 끝까지 펴기"]),
+  K("hip_thrust", "힙 쓰러스트", "glutes", { glutes: 1, hamstrings: 0.35 }, C, "barbell", 1, 5, "short", ["날개뼈 아래를 벤치에", "턱은 당기고", "위에서 엉덩이 짜기"]),
+  K("standing_calf", "스탠딩 카프 레이즈", "calves", { gastrocnemius_medial: 1, gastrocnemius_lateral: 1, soleus: 0.6 }, I, "machine", 1, 5, "stretch", ["아래에서 1초 멈추기", "무릎은 펴기"]),
+  K("seated_calf", "시티드 카프 레이즈", "calves", { soleus: 1, calves: 0.4 }, I, "machine", 1, 5, "stretch", ["아래에서 1초 멈추기", "튕기지 않기"]),
+  K("cable_crunch", "케이블 크런치", "abs", { abs: 1, obliques: 0.4 }, I, "cable", 1, 2.5, "mid", ["골반은 고정", "갈비뼈를 골반으로 말기"]),
+  K("hanging_raise", "행잉 레그 레이즈", "abs", { abs: 1, obliques: 0.4, hip_flexors: 0.5 }, I, "body", 1, 2.5, "mid", ["골반을 말아 올리기", "흔들리지 않게"]),
+];
+
+/** 화면과 집계에 쓰는 부위 */
+export const PARTS: Record<string, string> = { chest: "가슴", lats: "광배", upper_back: "등 상부", shoulders: "어깨", biceps: "이두", triceps: "삼두", forearms: "전완", quads: "대퇴사두", hamstrings: "햄스트링", glutes: "둔근", calves: "종아리", abs: "복근" };
+/** 세부 근육 → 부위 */
+export const PART_OF: Record<string, string> = {
+  chest: "chest", pectoralis_major_clavicular: "chest", lats: "lats", teres_major: "lats", upper_back: "upper_back", trapezius_middle: "upper_back", trapezius_lower: "upper_back",
+  shoulders: "shoulders", deltoid_anterior: "shoulders", deltoid_lateral: "shoulders", deltoid_posterior: "shoulders", infraspinatus: "shoulders",
+  biceps: "biceps", brachialis: "biceps", triceps: "triceps", triceps_long: "triceps", triceps_lateral: "triceps", triceps_medial: "triceps", forearm_flexors: "forearms", brachioradialis: "forearms",
+  quads: "quads", rectus_femoris: "quads", hamstrings: "hamstrings", glutes: "glutes", calves: "calves", gastrocnemius_medial: "calves", gastrocnemius_lateral: "calves", soleus: "calves", abs: "abs", obliques: "abs",
+};
+/** 부위 → 3D 모델의 묶음 */
+export const GLOW_OF: Record<string, string[]> = { upper_back: ["upper_back", "trapezius_middle", "trapezius_lower"], forearms: ["forearm_flexors", "forearm_extensors"] };
+export const BIAS = { stretch: "이완", mid: "고르게", short: "수축" } as const;
+export const LOADS: Record<Load, string> = { barbell: "바벨", dumbbell: "덤벨", machine: "머신", cable: "케이블", body: "맨몸" };
+
+export interface Item { uid: string; ex: string; w: number; t: number; m: number }
+export interface Day { id: string; name: string; dow: number; items: Item[] }
+const it = (ex: string, w: number, t: number, m: number): Item => ({ uid: ex + "_" + Math.random().toString(36).slice(2, 8), ex, w, t, m });
+
+/** 급진적 과부하 채널이 공개한 주 4회 상체·하체 루틴 + 레그 익스텐션 자리의 사두 고립, 종아리 */
+export const ROUTINE = (): Day[] => [
+  { id: "ua", name: "상체 A", dow: 1, items: [it("machine_press", 2, 1, 2), it("incline_db_fly", 0, 1, 2), it("one_arm_pulldown", 1, 1, 2), it("tbar_row", 1, 1, 2), it("smith_ohp", 2, 1, 1), it("cable_lateral", 0, 1, 2), it("incline_curl", 0, 1, 2), it("overhead_cable_ext", 0, 1, 2)] },
+  { id: "la", name: "하체 A", dow: 2, items: [it("smith_squat", 2, 1, 2), it("rdl", 2, 1, 2), it("reverse_nordic", 1, 1, 2), it("lying_curl", 0, 1, 2), it("standing_calf", 0, 1, 2)] },
+  { id: "ub", name: "상체 B", dow: 4, items: [it("machine_press", 2, 1, 2), it("incline_db_fly", 0, 1, 2), it("neutral_pulldown", 1, 1, 2), it("reverse_pec_deck", 0, 1, 2), it("db_lateral", 0, 1, 2), it("preacher_curl", 0, 1, 2), it("overhead_db_ext", 0, 1, 2)] },
+  { id: "lb", name: "하체 B", dow: 5, items: [it("hack_squat", 2, 1, 2), it("split_squat", 1, 1, 2), it("sissy_squat", 1, 1, 2), it("seated_curl", 0, 1, 2), it("seated_calf", 0, 1, 2)] },
+];
+export const newItem = (e: Exercise): Item => (e.kind === "compound" ? it(e.id, 2, 1, 2) : it(e.id, 0, 1, 2));

@@ -1,0 +1,55 @@
+import assert from "node:assert";
+(globalThis as any).localStorage = { getItem: () => null, setItem() {} };
+const { next, plan, past, learning, needDeload, stalled } = await import("../src/coach");
+const { LIBRARY, ROUTINE } = await import("../src/data");
+const { alternatives, find, hardSets, volume, toText } = await import("../src/store");
+const e = LIBRARY.find((x) => x.id === "machine_press")!;
+const ses = (d: number, sets: [string, number, number, number?][], o: any = {}): any => ({ id: "" + d, day: "ua", name: "상체 A", start: Date.now() - d * 864e5, end: Date.now() - d * 864e5 + 36e5, cond: 3, sore: [], ex: [{ uid: "a", ex: o.ex ?? "machine_press", feel: o.feel, call: o.call, sets: sets.map(([kind, kg, reps, rir = 1]) => ({ kind, kg, reps, rir, done: true, lo: 8, hi: 12 })) }], ...o.s });
+const n = (k: "t" | "m", s: any[], c = true) => next(e, k, past(s, "machine_press"), c);
+assert.equal(n("m", []).kg, null);
+assert.equal(n("m", [ses(3, [["m", 60, 12], ["m", 60, 12]])], false).kg, 60, "첫 주에는 그대로");
+let r = n("m", [ses(3, [["m", 60, 12], ["m", 60, 11]])]); assert.equal(r.kg, 65); assert.equal(r.call!.dir, "up"); console.log("12회 →", r);
+r = n("m", [ses(3, [["m", 60, 9], ["m", 60, 8]])]); assert.equal(r.call!.dir, "hold"); assert.equal(r.reps, 10); console.log("9회 →", r);
+r = n("m", [ses(3, [["m", 60, 7], ["m", 60, 6]])]); assert.equal(r.call!.dir, "down"); assert.ok(r.kg! < 60); console.log("7회 →", r);
+r = n("m", [ses(3, [["m", 60, 10, 4]])]); assert.equal(r.call!.dir, "up"); console.log("10회 @4RIR →", r);
+r = n("m", [ses(3, [["m", 60, 12]], { feel: "pain" })]); assert.equal(r.kg, 50);
+r = n("t", [ses(3, [["t", 80, 7]])]); assert.equal(r.kg, 85); console.log("탑 7회 →", r);
+for (let kg = 5; kg <= 200; kg += 5) for (let reps = 1; reps <= 20; reps++) for (const k of ["t", "m"] as const) { const q = n(k, [ses(3, [[k, kg, reps]])]); assert.ok(q.kg! >= 0 && q.kg! <= Math.max(kg + 5, kg * 1.1) + 1e-6, `${kg}x${reps}`); }
+const item = ROUTINE()[0].items[0];
+let p = plan(e, item, [ses(9, [["t", 80, 7], ["m", 60, 12]])], { coaching: true, cond: 3, sore: false, deload: false }); console.log(p.sets.map((s) => `${s.kind}${s.kg}x${s.hint!.reps}@${s.rir}`).join(" "));
+assert.deepEqual(p.sets.map((s) => s.kind).join(""), "wwtmm");
+p = plan(e, item, [ses(9, [["t", 80, 7], ["m", 60, 12]])], { coaching: true, cond: 1, sore: true, deload: false }); assert.equal(p.sets.filter((s) => s.kind === "m").length, 1); assert.equal(p.call!.dir, "deload");
+const flat = [20, 16, 12, 8, 4].map((d) => ses(d, [["m", 60, 9]])); assert.ok(stalled(past(flat, "machine_press")));
+p = plan(e, item, flat, { coaching: true, cond: 3, sore: false, deload: false }); assert.equal(p.sets.at(-1)!.rir, 0, "정체면 마지막 세트를 실패까지");
+assert.ok(Math.abs(learning([ses(3.5, [["m", 1, 1]])]) - 0.5) < 0.01); assert.equal(learning([ses(8, [["m", 1, 1]])]), 1);
+assert.equal(needDeload([]), false);
+console.log("레그 익스텐션 대체:", alternatives(find("leg_extension")!).map((a) => `${a.e.name} ${Math.round(a.fit * 100)}`).join(", "));
+assert.ok(alternatives(find("leg_extension")!).slice(0, 4).every((a) => a.e.kind === "iso" && a.e.main === "quads"));
+for (const x of LIBRARY) if (alternatives(x).length < 1) console.log("대체 없음", x.name);
+console.log(alternatives(find("smith_squat")!).map((a) => a.e.name).join(", "));
+console.log(toText(ses(0, [["w", 40, 6, 6], ["t", 80, 7], ["m", 60, 12]]))); assert.equal(volume(ses(0, [["w", 40, 6], ["t", 80, 7]])), 800); console.log(hardSets([ses(0, [["t", 80, 7], ["m", 60, 12]])]));
+
+// 글 → 기록 왕복
+const { parseText, allText, merge, set, get, custom, series } = await import("../src/store");
+const mine = custom("내 케이블 플라이", "chest", "iso", "cable", 1, 2.5);
+const A: any = { ...ses(3, [["w", 40, 6, 6], ["t", 82.5, 7, 0], ["m", 60, 12, 2]], { feel: "heavy" }), id: "A", cond: 2, sore: ["upper_back", "chest"] };
+A.ex.push({ uid: "z", ex: "reverse_nordic", sets: [{ kind: "t", kg: 0, reps: 10, rir: 1, done: true, lo: 8, hi: 10 }, { kind: "m", kg: 2.5, reps: 9, rir: 1, done: true, lo: 10, hi: 15 }] });
+A.ex.push({ uid: "y", ex: mine.id, feel: "light", sets: [{ kind: "m", kg: 15, reps: 12, rir: 1, done: true, lo: 10, hi: 15 }] });
+const B: any = { ...ses(1, [["m", 60, 12]]), id: "B", name: "하체 A", day: "la" };
+set(() => ({ sessions: [A, B], custom: [mine] }));
+const text = allText(); console.log(text.split("\n\n\n")[0]);
+const shape = (s: any, f: any) => ({ name: s.name, day: s.day, start: Math.floor(s.start / 6e4), end: Math.floor(s.end / 6e4), cond: s.cond, sore: [...s.sore].sort(), ex: s.ex.map((x: any) => ({ n: f(x.ex).name, k: f(x.ex).kind, m: f(x.ex).main, l: f(x.ex).load, feel: x.feel, sets: x.sets.map((q: any) => [q.kind, q.kg, q.reps, q.rir]) })) });
+const want = [A, B].map((s) => shape(s, (i: string) => find(i)));
+assert.equal(parseText(text).sessions.length, 0, "이미 있는 기록은 건너뜀");
+set(() => ({ sessions: [], custom: [] })); const im = parseText(text); merge(im);
+assert.deepEqual(JSON.parse(JSON.stringify(get().sessions.map((s) => shape(s, (i: string) => find(i))))), JSON.parse(JSON.stringify(want)));
+const hand = parseText("2026-11-03 가슴\n벤치 프레스\n80kg x 7\n본 60 x 10\n60kg 12회\n이상한 스쿼트\n100kg × 5회");
+assert.equal(hand.sessions[0].ex[0].ex, "bench_press"); assert.equal(hand.sessions[0].ex[0].sets.length, 3); assert.equal(hand.made[0].main, "quads");
+set((s) => ({ settings: { ...s.settings, unit: "lb" } })); const lb = allText(); set(() => ({ sessions: [], custom: [] })); assert.ok(Math.abs(parseText(lb).sessions[0].ex[0].sets[1].kg! - 82.5) < 0.05);
+set((s) => ({ settings: { ...s.settings, unit: "kg" }, sessions: [A, B] }));
+for (const sp of ["day", "week", "month", "year"] as const) { const q = series(get().sessions, sp, "kg"); assert.ok(Math.abs(q.b.reduce((a, x) => a + x.v, 0) - volume(A) - volume(B)) < 1e-6, sp); }
+console.log("통과");
+{ const { begin, setKg, get, today } = await import("../src/store"); begin(today(get()), 3, []); const { set } = await import("../src/store");
+  set((s) => ({ active: { ...s.active!, ex: s.active!.ex.map((x, i) => (i ? x : { ...x, sets: x.sets.map((q, n) => ({ ...q, kg: [45, 65, 85, 70, 70][n] })) })) } }));
+  setKg(0, 0, 45); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 65, 85, 70, 70], "웜업 무게를 덮어쓰지 않음");
+  setKg(0, 3, 75); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 65, 85, 75, 75], "본세트는 이어짐"); console.log("이어쓰기 통과"); }
