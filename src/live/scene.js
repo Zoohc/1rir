@@ -12,15 +12,15 @@ const LOOK={black:{bg:'#000000',skin:'#96979d',primary:'#e4e4e8',secondary:'#bfc
 // 자극 부위만 색으로
 LOOK['black-c']={...LOOK.black,primary:'#ff4d2a',secondary:'#d3907d'};LOOK['white-c']={...LOOK.white,primary:'#ff4d2a',secondary:'#f2b19f'};
 for(const k in M)M[k]=new THREE.MeshLambertMaterial();
-export function make(canvas,data){
-  const r=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});r.setPixelRatio(1);r.toneMapping=THREE.NoToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;
-  const sc=new THREE.Scene();sc.background=new THREE.Color();const hemi=new THREE.HemisphereLight(0xffffff,0x444444,1),key=new THREE.DirectionalLight(0xffffff,2),rim=new THREE.DirectionalLight(0xffffff,1);
+export function make(canvas,data,clear=false){
+  const r=new THREE.WebGLRenderer({canvas,antialias:true,alpha:clear,preserveDrawingBuffer:clear,powerPreference:'low-power'});r.setPixelRatio(1);r.toneMapping=THREE.NoToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;
+  const sc=new THREE.Scene();if(!clear)sc.background=new THREE.Color();const hemi=new THREE.HemisphereLight(0xffffff,0x444444,1),key=new THREE.DirectionalLight(0xffffff,2),rim=new THREE.DirectionalLight(0xffffff,1);
   key.castShadow=true;key.shadow.mapSize.set(1536,1536);Object.assign(key.shadow.camera,{left:-1.5,right:1.5,top:1.6,bottom:-1.5,near:.5,far:9});key.shadow.radius=3;key.shadow.bias=-.0006;key.shadow.normalBias=.02;sc.add(hemi,key,key.target,rim,rim.target);
   const cam=new THREE.PerspectiveCamera(26,1,.1,50),stage=new THREE.Group(),body=new Body(data,{...LOOK.black,glow:0});sc.add(body.group,stage);let cur=null;
   const free=()=>stage.traverse(o=>o.geometry?.dispose());
   return{r,sc,cam,body,THREE,cur:()=>cur,
     size(n){r.setSize(n,n,false)},
-    look(n){const c=LOOK[n];sc.background.set(c.bg);for(const k in M)M[k].color.set(c[k]);for(const m of[body.mat,body.head.material])m.color.set(c.skin);if(body.u){body.u.uP.value.set(c.primary);body.u.uS.value.set(c.secondary)}body.colors.primary=c.primary;body.colors.secondary=c.secondary;hemi.intensity=c.sky;hemi.groundColor.set(c.ground);key.intensity=c.key;rim.intensity=c.rim},
+    look(n){const c=LOOK[n];sc.background?.set(c.bg);for(const k in M)M[k].color.set(c[k]);for(const m of[body.mat,body.head.material])m.color.set(c.skin);if(body.u){body.u.uP.value.set(c.primary);body.u.uS.value.set(c.secondary)}body.colors.primary=c.primary;body.colors.secondary=c.secondary;hemi.intensity=c.sky;hemi.groundColor.set(c.ground);key.intensity=c.key;rim.intensity=c.rim},
     load(n){free();stage.clear();body.floor=null;body.pads=null;cur=EX[n];cur.props={};for(const k of cur.gear||[]){const g=gear[k.split(':')[0]](cur.opts?.[k]);cur.props[k]=g;stage.add(g)}
       const ps=(typeof cur.pads=='function'?cur.pads(body):cur.pads||[]).map(pad);ps.forEach(g=>stage.add(g));if(cur.extra)stage.add(...cur.extra(body));body.pads=ps.map(g=>g.clamp);body.highlight(cur.primary,cur.secondary);return cur.duration},
     view(v){if(v)cam.setViewOffset(540,540,v[0],v[1],v[2],v[2]);else cam.clearViewOffset()},

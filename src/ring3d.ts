@@ -78,9 +78,9 @@ export const TONE: Tone = ["#ff4d2a", "#cff546", "#a8a4ff"];
 export const REST: Omit<Look, "light"> = { tone: TONE, tilt: 0.62, yaw: 0 };
 export const wait = () => new Promise((r) => setTimeout(r));
 /** 정지 그림 한 장. 시간이 허락하는 만큼 표본을 모은다 */
-export async function shot(v: number[], light: boolean, size: number, ms = 5000, most = 160): Promise<HTMLCanvasElement | null> {
+export async function shot(v: number[], light: boolean, size: number, ms = 5000, most = 160, look: Partial<Look> = {}): Promise<HTMLCanvasElement | null> {
   let r: Ring3D; try { r = new Ring3D(size); } catch { return null; }
   const t = performance.now(), g = r.canvas.getContext("webgl2")!; const w = v.map((x) => Math.min(1, x));
-  while (r.samples < most && (performance.now() - t < ms || r.samples < 16)) { r.add(w, { ...REST, light }, 2); g.readPixels(0, 0, 1, 1, g.RGBA, r.deep, r.deep === g.FLOAT ? new Float32Array(4) : new Uint16Array(4)); await wait(); }
+  while (r.samples < most && (performance.now() - t < ms || r.samples < 16)) { r.add(w, { ...REST, light, ...look }, 2); g.readPixels(0, 0, 1, 1, g.RGBA, r.deep, r.deep === g.FLOAT ? new Float32Array(4) : new Uint16Array(4)); await wait(); }
   r.show(light); const c = document.createElement("canvas"); c.width = c.height = size; c.getContext("2d")!.drawImage(r.canvas, 0, 0); r.drop(); return c;
 }

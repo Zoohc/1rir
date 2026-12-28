@@ -8,7 +8,7 @@ export type Cloud = "off" | "on" | "busy" | "wait" | "key";
 interface Mark { since: number; sig: Record<string, string>; first?: boolean }
 interface Row { id: string; body: string | null; mod: number; gone: number; seq?: number }
 const KEY = "1rir-key", MARK = "1rir-mark", SETUP = "@setup", NOW = "@active";
-let at: Cloud = "off"; const subs = new Set<() => void>(), say = (c: Cloud) => { if (c !== at) { at = c; subs.forEach((f) => f()); } };
+let at: Cloud = (() => { try { return localStorage.getItem("1rir-key") ? "busy" : "off"; } catch { return "off"; } })(); const subs = new Set<() => void>(), say = (c: Cloud) => { if (c !== at) { at = c; subs.forEach((f) => f()); } };
 export const useCloud = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => at);
 /** 연결 글: 1RIRDB + 주소의 계정 이름 + Z9 + 열쇠. 글자와 숫자뿐이라 복사해도 망가지지 않는다 */
 const code = (t: string) => { const m = t.replace(/\s+/g, "").match(/1RIRDB([a-z0-9]+(?:Z8[a-z0-9]+)*)Z9([A-Za-z0-9]{32})/); return m ? { url: /^localhost/.test(m[1]) ? "http://localhost:8787/" : `https://one-rir.${m[1].replace(/Z8/g, "-")}.workers.dev/`, key: m[2], text: m[0] } : null; };
@@ -50,6 +50,8 @@ function take(got: Row[], k: Mark) {
     else if (r.body && own !== null) { const far = JSON.parse(r.body) as Session, mine = own ? (JSON.parse(own) as Session) : null; if (mine && own !== r.body && (mine.mod ?? 0) > (far.mod ?? 0)) { k.sig[r.id] = ""; continue; } if (clean) ss.push(far); }
     k.sig[r.id] = hash(r.body ?? "");
   }
+  // 처음 붙을 때: 이 브라우저에 따로 들어와 있던 같은 날 같은 운동은 DB 쪽 하나만 남긴다
+  if (k.first) { const same = (s: Session) => s.start + s.ex.map((x) => x.ex + x.sets.map((q) => `${q.kg}x${q.reps}`).join()).join(), far = new Map(ss.map((s) => [same(s), s.id])), twin = new Set(S.get().sessions.filter((s) => { const id = far.get(same(s)); return id && id !== s.id; }).map((s) => s.id)); if (twin.size) S.set((s) => ({ sessions: s.sessions.filter((z) => !twin.has(z.id)) })); }
   const st = S.get(), dead = new Set([...(st.gone ?? []), ...gone]), by = new Map(st.sessions.map((s) => [s.id, s])); for (const s of ss) by.set(s.id, s);
   S.set(() => ({ ...(setup ?? {}), ...(act !== undefined ? { active: act } : {}), gone: [...dead], sessions: [...by.values()].filter((s) => !dead.has(s.id)).sort((a, b) => a.start - b.start) }));
 }

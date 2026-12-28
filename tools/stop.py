@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 U=sys.argv[1]; ok=lambda n,x:print("통과" if x else "실패",n)
 with sync_playwright() as p:
     b=p.webkit.launch(); c=b.new_context(**p.devices["iPhone 14 Pro Max"],locale="ko-KR"); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); J=lambda k:g.evaluate(f"JSON.parse(localStorage['1rir']).{k}")
-    g.goto(U); g.get_by_text("새로 시작").tap(); g.wait_for_timeout(500)
+    g.goto(U); g.get_by_text("로그인 없이 쓰기").tap(); g.wait_for_timeout(500)
     def begin(n):
         g.tap(".go"); g.wait_for_timeout(700); g.locator(".faces button").nth(2).tap(); g.wait_for_timeout(2200)
         for _ in range(n):

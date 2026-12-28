@@ -7,7 +7,7 @@ with sync_playwright() as p:
     def dev(n):
         c=b.new_context(**d,locale="ko-KR",timezone_id="Asia/Seoul",ignore_https_errors=True); g=c.new_page(); g.on("pageerror",lambda e:print(n,"ERR",str(e)[:300])); return c,g
     N=lambda g:g.evaluate("JSON.parse(localStorage['1rir']||'{\"sessions\":[]}').sessions.length"); ok=lambda n,x:print("통과" if x else "실패",n)
-    ca,A=dev("A"); A.goto(U); A.wait_for_timeout(2000); A.get_by_text("새로 시작").tap(); A.wait_for_timeout(500); A.tap("[aria-label='설정']"); A.wait_for_timeout(500); A.set_input_files(".opts input[type=file]",F); A.wait_for_timeout(1500); ok("A 에 기록 넣기",N(A)==168)
+    ca,A=dev("A"); A.goto(U); A.wait_for_timeout(2000); A.get_by_text("로그인 없이 쓰기").tap(); A.wait_for_timeout(500); A.tap("[aria-label='설정']"); A.wait_for_timeout(500); A.set_input_files(".opts input[type=file]",F); A.wait_for_timeout(1500); ok("A 에 기록 넣기",N(A)==168)
     A.goto("about:blank"); A.goto(U+"#k="+K); A.wait_for_timeout(5000); ok("A 연결 후 그대로",N(A)==168)
     cb,B=dev("B"); B.goto(U+"#k="+K); B.wait_for_timeout(5000); ok("새 기기 B 에 링크만으로 168일",N(B)==168); ok("B 달력 표시",B.locator(".grid7 .on").count()==4); B.screenshot(path="/tmp/f_b.png")
     # 운동 중간 저장
