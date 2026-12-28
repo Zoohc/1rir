@@ -6,6 +6,7 @@ import { find, show, use, set } from "./store";
 import { BASE, Btn, Face, Ico, Icon, Move, Pad, Roll, Sheet, Thumb, Toast, beep, copy, css, exName, toast, unlock } from "./ui";
 import { Trend } from "./chart";
 import { Count, Peak, Rings, Rise, Splash, burst } from "./fx";
+import { again, join, linkText, useCloud } from "./cloud";
 import { canFolder, connect, resume, take, takeText, useDisk } from "./disk";
 import { blob, calendar, card, give } from "./share";
 
@@ -24,7 +25,7 @@ function Home({ at, setAt, edit, start, log, gear, load }: { load: () => void; a
   const scroll = () => { const r = rail.current!, c = r.scrollLeft + r.clientWidth / 2; let b = 0; [...r.children].forEach((e, n) => { const x = e as HTMLElement; if (Math.abs(x.offsetLeft + x.clientWidth / 2 - c) < Math.abs((r.children[b] as HTMLElement).offsetLeft + x.clientWidth / 2 - c)) b = n; }); if (days[b].id !== at) setAt(days[b].id);
     [...r.children].forEach((e) => { const x = e as HTMLElement, q = Math.max(-1.2, Math.min(1.2, (x.offsetLeft + x.clientWidth / 2 - c) / x.clientWidth)); x.style.setProperty("--x", q.toFixed(3)); x.style.setProperty("--a", Math.abs(q).toFixed(3)); }); };
   return <main className="page home">
-    <header className="top"><Saved />{!st.sessions.length && !st.active && <Ico n="paste" className="saved ask" label="기록 불러오기" s={26} onClick={load} />}<span /><Ico n="gear" label="설정" s={26} onClick={gear} /></header>
+    <header className="top"><Saved />{!st.sessions.length && !st.active && !linkText() && <Ico n="paste" className="saved ask" label="기록 불러오기" s={26} onClick={load} />}<span /><Ico n="gear" label="설정" s={26} onClick={gear} /></header>
     <div className="rail" ref={rail} onScroll={scroll}>{days.map((d, n) => <button type="button" key={d.id} className={`day ${n === k ? "on" : ""}`} aria-label={`${d.name}${n === k ? (d.id === FREE.id ? " 시작" : " 수정") : "로 바꾸기"}`} aria-current={n === k} onClick={() => (n !== k ? slide(n) : d.id === FREE.id ? start(d) : edit(d.id))}>
       <span className="fig">{d.items.length ? <Move e={find(d.items[0].ex)} play={n === k} /> : <Icon n="plus" s={120} w={0.9} />}</span><b>{n === k ? <Rise t={d.name} /> : d.name}</b></button>)}</div>
     <div className="dots">{days.map((d, n) => <button type="button" key={d.id} aria-label={d.name} className={`${n === k ? "on" : ""} ${S.doneThisWeek(st, d.id) ? "did" : ""}`} onClick={() => slide(n)}><i>{S.doneThisWeek(st, d.id) && <Icon n="check" s={12} w={4} />}</i></button>)}</div>
@@ -193,7 +194,7 @@ function Log({ back, one, first }: { back: () => void; one: (s: Session) => void
   </main>;
 }
 function Paste({ close }: { close: () => void }) {
-  const file = useRef<HTMLInputElement>(null), [t, setT] = useState(""), [imp, setImp] = useState<S.Import | null>(null), keys = Object.keys(PARTS), read = (x: string) => { if (x.length > 200 && /[A-Za-z0-9_-]{200}/.test(x)) { takeText(x).then((n) => { if (n >= 0) { toast(n ? `${n}일 불러옴` : "이미 있는 기록"); close(); } }).catch(() => toast(`글이 망가졌어요 (${x.length}자)`)); return; } setT(x); setImp(x.trim() ? S.readAny([{ name: "글", text: x }]) : null); };
+  const file = useRef<HTMLInputElement>(null), [t, setT] = useState(""), [imp, setImp] = useState<S.Import | null>(null), keys = Object.keys(PARTS), read = (x: string) => { if (/1RIRDB\w{20}/.test(x.replace(/\s/g, ""))) { linkUp(x).then((j) => { if (j) close(); }); return; } if (x.length > 200 && /[A-Za-z0-9_-]{200}/.test(x)) { takeText(x).then((n) => { if (n >= 0) { toast(n ? `${n}일 불러옴` : "이미 있는 기록"); close(); } }).catch(() => toast(`글이 망가졌어요 (${x.length}자)`)); return; } setT(x); setImp(x.trim() ? S.readAny([{ name: "글", text: x }]) : null); };
   return <div className="paste"><textarea value={t} onChange={(e) => read(e.target.value)} placeholder={"2026.12.28 월 상체 A\n\n벤치 프레스\n  탑세트 80kg × 7회\n  본세트 60kg × 12회"} aria-label="복사해 둔 기록" spellCheck={false} />
     {imp && imp.made.length > 0 && <div className="chips">{imp.made.map((m) => <button key={m.id} aria-label={`${m.name} 부위 바꾸기`} onClick={() => setImp({ ...imp, made: imp.made.map((q) => { if (q.id !== m.id) return q; const p = keys[(keys.indexOf(q.main) + 1) % keys.length]; return { ...q, main: p, muscles: { [p]: 1 } }; }) })}>{m.name}<b>{PARTS[m.main]}</b></button>)}</div>}
     {t ? <Btn className="cta" label="불러오기" disabled={!imp?.sessions.length} onClick={() => { S.merge(imp!); toast(`${imp!.sessions.length}일 불러옴`); close(); }}>{imp?.sessions.length ? <><Icon n="check" s={26} w={3} />{imp.sessions.length}일</> : imp?.dup ? "이미 있는 기록" : "읽을 기록 없음"}</Btn>
@@ -247,18 +248,23 @@ function Settings({ open, close }: { open: boolean; close: () => void }) {
     <Opt n="bell"><div className="remind"><div className="dows">{st.routine.map((d) => <Btn key={d.id} label={`${d.name} 요일 바꾸기`} onClick={() => S.editDay(d.id, { dow: d.dow >= 6 ? -1 : d.dow + 1 })}><b>{D[d.dow] ?? "–"}</b><span>{d.name}</span></Btn>)}</div><div className="pair"><input type="time" aria-label="알림 시각" value={`${two(g.remind.hour)}:${two(g.remind.min)}`} onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); if (!isNaN(h)) up({ remind: { hour: h, min: m } }); }} /><Btn className="cta" onClick={() => give(new Blob([calendar()], { type: "text/calendar" }), "1RIR.ics")}>캘린더에 추가</Btn></div></div></Opt>
     <Opt n="name"><input className="nick" value={g.nick} maxLength={16} placeholder="닉네임" aria-label="공유 이미지에 넣을 이름" onChange={(e) => up({ nick: e.target.value })} /></Opt>
     {st.ban.length > 0 && <Opt n="ban"><div className="chips">{st.ban.map((b) => <button key={b} aria-label={`${exName(b)} 다시 쓰기`} onClick={() => set((s) => ({ ban: s.ban.filter((q) => q !== b) }))}>{exName(b)}<Icon n="x" s={14} /></button>)}</div></Opt>}
-    <Opt n="save"><div className="chips">{canFolder && <Folder />}<button onClick={saveFile}>파일로 저장</button><button onClick={() => file.current?.click()}>불러오기</button><input ref={file} type="file" multiple accept=".json,.txt,.md,.zip,application/json,application/zip,text/plain" hidden onChange={async (e) => { await open1(e.target.files); e.target.value = ""; }} /></div></Opt>
+    <Opt n="save"><div className="chips"><Db />{canFolder && <Folder />}<button onClick={saveFile}>파일로 저장</button><button onClick={() => file.current?.click()}>불러오기</button><input ref={file} type="file" multiple accept=".json,.txt,.md,.zip,application/json,application/zip,text/plain" hidden onChange={async (e) => { await open1(e.target.files); e.target.value = ""; }} /></div></Opt>
     <Opt n="book"><a className="guide" href={`${BASE}guide.html`}>설명서<Icon n="next" s={18} /></a></Opt></div></Sheet>;
 }
 
 /** 전체를 파일 하나로. 아이폰은 공유 창에서 "파일에 저장" */
 const saveFile = () => give(new Blob([JSON.stringify(S.get())], { type: "application/json" }), `1RIR_${/iPhone|iPad/.test(navigator.userAgent) ? "아이폰" : "백업"}.json`);
-/** 클립보드에 기록이 있으면 바로 넣는다 */
-const clip = async () => { try { const n = await takeText(await navigator.clipboard.readText()); if (n < 0) return false; toast(n ? `${n}일 불러옴` : "이미 있는 기록"); return true; } catch { return false; } };
+/** 클립보드에 연결 글이나 기록이 있으면 바로 넣는다 */
+const linkUp = async (t: string) => { const j = await join(t); if (j !== null) toast(j ? `${S.get().sessions.length}일 연결됨` : "열쇠가 달라요"); return j; };
+const clip = async () => { try { const t = await navigator.clipboard.readText(); if ((await linkUp(t)) !== null) return true; const n = await takeText(t); if (n < 0) return false; toast(n ? `${n}일 불러옴` : "이미 있는 기록"); return true; } catch { return false; } };
 const open1 = async (fs: FileList | null) => { if (!fs?.length) return -1; try { const n = await take([...fs]); toast(n ? `${n}일 불러옴` : "이미 있는 기록"); return n; } catch { toast("읽을 수 없는 파일"); return -1; } };
 function Folder() { const d = useDisk(); return <button className={d.at === "on" || d.at === "busy" ? "on" : ""} onClick={async () => { const ok = d.at === "ask" ? await resume() : await connect(); if (ok) toast("폴더에 자동 저장"); }}><Icon n="folder" s={18} />{d.name ?? "맥 폴더"}</button>; }
+/** 내 DB. 연결돼 있으면 다른 기기에서 쓸 연결 글을 복사한다 */
+function Db() { const c = useCloud(); return <button className={c === "off" || c === "key" ? "" : "on"} aria-label={c === "off" ? "DB 연결 글 붙여넣기" : "다른 기기용 연결 글 복사"} onClick={async () => { const l = linkText(); if (l && c !== "key") copy(l); else if (!(await clip())) toast("연결 글을 먼저 복사하세요"); }}><Icon n="cloud" s={18} />DB</button>; }
 /** 폴더 저장 상태. 눌러야 이어질 때만 깜빡인다 */
-function Saved() { const d = useDisk(); if (d.at === "none") return null; return <Ico n={d.at === "ask" || d.at === "err" ? "folder" : "check"} className={`saved ${d.at}`} label={d.at === "ask" ? `${d.name} 폴더에 다시 연결` : d.at === "err" ? "폴더에 저장하지 못함, 다시 시도" : `${d.name} 폴더에 저장됨`} s={d.at === "ask" || d.at === "err" ? 24 : 18} onClick={() => { if (d.at === "ask" || d.at === "err") resume(); else toast(`${d.name}에 저장됨`); }} />; }
+function Saved() { return <><SavedDb /><SavedDisk /></>; }
+function SavedDb() { const c = useCloud(); if (c === "off") return null; return <Ico n="cloud" className={`saved ${c === "on" ? "" : c === "busy" ? "busy" : "ask"}`} label={{ on: "DB에 저장됨", busy: "DB에 저장하는 중", wait: "DB에 아직 못 올림, 다시 시도", key: "DB 열쇠가 다름" }[c]} s={22} onClick={async () => { await again(); toast(c === "key" ? "열쇠가 달라요" : navigator.onLine ? "저장됨" : "연결되면 올릴게요"); }} />; }
+function SavedDisk() { const d = useDisk(); if (d.at === "none") return null; return <Ico n={d.at === "ask" || d.at === "err" ? "folder" : "check"} className={`saved ${d.at}`} label={d.at === "ask" ? `${d.name} 폴더에 다시 연결` : d.at === "err" ? "폴더에 저장하지 못함, 다시 시도" : `${d.name} 폴더에 저장됨`} s={d.at === "ask" || d.at === "err" ? 24 : 18} onClick={() => { if (d.at === "ask" || d.at === "err") resume(); else toast(`${d.name}에 저장됨`); }} />; }
 
 // ── 뼈대 ────────────────────────────
 export default function App() {
@@ -270,7 +276,7 @@ export default function App() {
   useEffect(() => { if (!import.meta.env.PROD) return; const t = setTimeout(() => { for (const m of new Set(S.get().routine.flatMap((d) => d.items.map((i) => find(i.ex)?.motion)))) if (m) fetch(`${BASE}move/${theme}/${m}.webp`).catch(() => {}); }, 6000); return () => clearTimeout(t); }, [theme]);
   const [tab, setTab] = useState<"list" | undefined>();
   // 기록이 붙은 주소로 열면 바로 넣고 달력을 보여 준다
-  useEffect(() => { const go = async () => { if (!location.hash.startsWith("#r=")) return; const h = location.hash; history.replaceState(null, "", location.pathname); try { const n = await takeText(h); toast(n > 0 ? `${n}일 불러옴` : "이미 있는 기록"); setTab("list"); setPage("log"); } catch { toast("링크가 잘렸어요"); } }; go(); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
+  useEffect(() => { const go = async () => { if (location.hash.startsWith("#k=")) { const h = location.hash; history.replaceState(null, "", location.pathname); if (await linkUp(h)) { setTab("list"); setPage("log"); } return; } if (!location.hash.startsWith("#r=")) return; const h = location.hash; history.replaceState(null, "", location.pathname); try { const n = await takeText(h); toast(n > 0 ? `${n}일 불러옴` : "이미 있는 기록"); setTab("list"); setPage("log"); } catch { toast("링크가 잘렸어요"); } }; go(); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
   /** 화면을 덮고 지나가는 전환. 가려진 사이에 화면을 바꾼다 */
   const cut = (t: string, f: () => void) => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return f(); const k = Date.now(); setWipe({ t, k }); setTimeout(f, 560); setTimeout(() => setWipe((w) => (w?.k === k ? null : w)), 1350); };
   const adding = (f: (e: Exercise) => void) => setLib(() => f);
