@@ -19,8 +19,10 @@ const save = () => { const put = (s: Kept) => localStorage.setItem(KEY, JSON.str
 /** 켤 때 최근 것만 읽혔는지. 그러면 전체를 IndexedDB 에서 채워야 한다 */
 export const isCut = () => cut;
 export const fill = (all: Session[] | undefined) => { cut = false; const have = new Set(state.sessions.map((s) => s.id)), more = (all ?? []).filter((s) => !have.has(s.id) && !state.gone?.includes(s.id)); if (more.length) { over = true; set(() => ({ sessions: [...more, ...state.sessions].sort((a, b) => a.start - b.start) })); } };
+/** 기본 루틴이 빠져 있으면 제자리에 되살린다 */
+export const whole = (r: Day[]): Day[] => { const base = ROUTINE(), lost = base.filter((b) => !r.some((d) => d.id === b.id)); if (!lost.length) return r; const at = (d: Day) => base.findIndex((b) => b.id === d.id), mine = r.filter((d) => at(d) < 0); return [...r.filter((d) => at(d) >= 0), ...lost].sort((a, b) => at(a) - at(b)).concat(mine); };
 const load = (): State => {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const { part, ...s } = JSON.parse(raw) as Kept; cut = !!part; const f = fresh(); return upgrade({ ...f, ...s, sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
+  try { const raw = localStorage.getItem(KEY); if (raw) { const { part, ...s } = JSON.parse(raw) as Kept; cut = !!part; const f = fresh(); return upgrade({ ...f, ...s, routine: whole(s.routine ?? f.routine), sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
   return fresh();
 };
 let state = load();
@@ -172,7 +174,8 @@ export const isBase = (id: string) => ROUTINE().some((d) => d.id === id);
 /** 처음 구성으로. 직접 만든 날은 비운다. 기록은 그대로 */
 export const resetDay = (id: string) => { const b = ROUTINE().find((d) => d.id === id); editDay(id, b ? { name: b.name, items: b.items } : { items: [] }); };
 export const resetAll = () => set(() => ({ routine: ROUTINE() }));
-export const removeDay = (id: string) => set((s) => ({ routine: s.routine.filter((d) => d.id !== id) }));
+/** 직접 만든 날을 비운 채 나오면 치운다. 기본 루틴은 지우지 않는다 */
+export const dropEmpty = (id: string) => { if (!isBase(id)) set((s) => ({ routine: s.routine.filter((d) => d.id !== id || d.items.length) })); };
 export const suggestDeload = (s: State) => coachingOn(s) && !s.deload && needDeload(s.sessions);
 
 

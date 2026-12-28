@@ -56,11 +56,11 @@ function Ready({ day, close, go }: { day: Day | null; close: () => void; go: (c:
 
 // ── 루틴 수정 ───────────────────────────
 function Edit({ id, back, view, add }: { id: string; back: () => void; view: (f: Focus) => void; add: () => void }) {
-  const st = use((s) => s), day = st.routine.find((d) => d.id === id), [drag, setDrag] = useState<{ k: number; y: number; dy: number } | null>(null), [sure, setSure] = useState(false), [again, setAgain] = useState(false), H = 84;
+  const st = use((s) => s), day = st.routine.find((d) => d.id === id), [drag, setDrag] = useState<{ k: number; y: number; dy: number } | null>(null), [again, setAgain] = useState(false), H = 84;
   if (!day) return null;
   const to = drag ? Math.max(0, Math.min(day.items.length - 1, drag.k + Math.round(drag.dy / H))) : 0;
   const move = (from: number, n: number) => n >= 0 && n < day.items.length && S.editRoutine(id, (q) => { const c = [...q], [m] = c.splice(from, 1); c.splice(n, 0, m); return c; });
-  return <main className="page edit"><header className="top"><Ico n="back" label="뒤로" s={26} onClick={back} /><input value={day.name} maxLength={12} aria-label="루틴 이름" onChange={(e) => S.editDay(id, { name: e.target.value })} onBlur={(e) => !e.target.value.trim() && S.editDay(id, { name: "루틴" })} /><Ico n="reset" label="초기화" onClick={() => setAgain(true)} /><Ico n="trash" label={sure ? "정말 지우기" : "루틴 지우기"} on={sure} disabled={st.routine.length < 2} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 2500); return; } back(); S.removeDay(id); }} /></header>
+  return <main className="page edit"><header className="top"><Ico n="back" label="뒤로" s={26} onClick={back} /><input value={day.name} maxLength={12} aria-label="루틴 이름" onChange={(e) => S.editDay(id, { name: e.target.value })} onBlur={(e) => !e.target.value.trim() && S.editDay(id, { name: "루틴" })} /><Ico n="reset" label="초기화" onClick={() => setAgain(true)} /></header>
     <div className="body">{day.items.map((i, k) => { const e = find(i.ex), me = drag?.k === k, shift = drag && !me ? (k > drag.k && k <= to ? -H : k < drag.k && k >= to ? H : 0) : 0;
       return <div key={i.uid} className={`item ${me ? "lift" : ""}`} style={me || shift ? { transform: `translateY(${me ? drag!.dy : shift}px)` } : undefined}>
         <Btn className="cut" label={`${e?.name} 빼기`} onClick={() => S.editRoutine(id, (q) => q.filter((z) => z.uid !== i.uid))}><Icon n="minus" s={15} w={3.4} /></Btn>
@@ -329,7 +329,7 @@ export default function App() {
   return <div className="app">
     {page === "work" && active ? <Workout leave={() => { setAt(S.get().active?.day || at); setPage("home"); }} view={setFocus} add={() => adding((e) => S.insert(e))} done={(s) => { if (s) cut(`${big(S.volume(s))}`, () => { setFin({ s, fresh: true }); home(); }); else home(); }} />
       : page === "log" ? <Log first={tab} back={() => { setTab(undefined); home(); }} one={(s) => setFin({ s, fresh: false })} />
-        : page === "edit" ? <Edit id={at} back={() => { if (!S.get().routine.find((d) => d.id === at)?.items.length) setAt(S.today(S.get()).id); setPage("home"); }} view={setFocus} add={() => adding((e) => S.editRoutine(at, (l) => [...l, newItem(e)]))} />
+        : page === "edit" ? <Edit id={at} back={() => { if (!S.get().routine.find((d) => d.id === at)?.items.length) { S.dropEmpty(at); setAt(S.today(S.get()).id); } setPage("home"); }} view={setFocus} add={() => adding((e) => S.editRoutine(at, (l) => [...l, newItem(e)]))} />
           : <Home at={at} setAt={setAt} edit={(id) => { setAt(id); setPage("edit"); }} start={start} log={() => setPage("log")} gear={() => setConf(true)} load={() => setLink(true)} />}
     {fin?.fresh ? <Done s={fin.s} close={() => setFin(null)} edit={() => setFin({ ...fin, fresh: false, open: true })} /> : fin && <Record key={fin.s.id} id={fin.s.id} open={fin.open} close={() => setFin(null)} pick={adding} />}
     {focus && <Viewer key={focus.id + (focus.uid ?? "")} f={focus} close={() => setFocus(null)} />}
