@@ -1,0 +1,4 @@
+<!doctype html><link rel=icon href=data:,><style>body{margin:0}</style><canvas></canvas><script type="module">
+import {make,EX} from '/src/live/scene.js';import data from '/src/live/body.json';
+window.EX=EX;window.S=make(document.querySelector('canvas'),data);window.png=()=>{S.draw();return document.querySelector('canvas').toDataURL('image/png')};window.ready=true;
+</script>

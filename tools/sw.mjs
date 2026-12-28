@@ -1,7 +1,7 @@
 // 빌드 뒤에 오프라인용 서비스 워커를 만든다
 import { readdirSync, readFileSync, writeFileSync } from "node:fs"; import { createHash } from "node:crypto";
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
-const files = walk("dist").map((f) => f.slice(5)).filter((f) => !/\.(woff2?|map)$|^sw\.js|og\.jpg|^move\/|^db\/|NOTICE|LICENSE|\.nojekyll/.test(f)).concat(walk("dist").map((f) => f.slice(5)).filter((f) => /archivo-latin-standard-normal.*woff2$/.test(f)));
+const files = walk("dist").map((f) => f.slice(5)).filter((f) => !/\.(woff2?|map)$|^sw\.js|og\.jpg|assets\/run-|^still\/|^db\/|NOTICE|LICENSE|\.nojekyll/.test(f)).concat(walk("dist").map((f) => f.slice(5)).filter((f) => /archivo-latin-standard-normal.*woff2$/.test(f)));
 const hash = createHash("sha1"); for (const f of files) hash.update(f).update(readFileSync(`dist/${f}`)); const v = hash.digest("hex").slice(0, 10);
 writeFileSync("dist/sw.js", `const V="1rir-${v}",F=${JSON.stringify(["./", ...files])};
 addEventListener("install",e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>skipWaiting())));

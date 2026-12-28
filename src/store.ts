@@ -161,6 +161,11 @@ export function readAny(docs: Doc[]): Import {
 }
 export function newDay(): string { const id = "d_" + uid(); set((s) => ({ routine: [...s.routine, { id, name: `루틴 ${s.routine.length + 1}`, dow: -1, items: [] }] })); return id; }
 export const editDay = (id: string, p: Partial<Day>) => set((s) => ({ routine: s.routine.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
+/** 처음부터 있던 날인지 */
+export const isBase = (id: string) => ROUTINE().some((d) => d.id === id);
+/** 처음 구성으로. 직접 만든 날은 비운다. 기록은 그대로 */
+export const resetDay = (id: string) => { const b = ROUTINE().find((d) => d.id === id); editDay(id, b ? { name: b.name, items: b.items } : { items: [] }); };
+export const resetAll = () => set(() => ({ routine: ROUTINE() }));
 export const removeDay = (id: string) => set((s) => ({ routine: s.routine.filter((d) => d.id !== id) }));
 export const suggestDeload = (s: State) => coachingOn(s) && !s.deload && needDeload(s.sessions);
 

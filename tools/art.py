@@ -9,8 +9,12 @@ with sync_playwright() as p:
         g.evaluate("async S=>{const m=await import('/src/ring3d.ts');if(!window.R||R.canvas.width!=S){window.R?.drop();window.R=new m.Ring3D(S)}window.M=m;R.reset()}",S)
         for _ in range(spp//4): g.evaluate("([v,l,t,y])=>{R.add(v,{tone:M.TONE,tilt:t,yaw:y,light:l},4);R.g.finish()}",[v,light,tilt,yaw])
         return Image.open(io.BytesIO(base64.b64decode(g.evaluate("l=>{R.show(l);return R.canvas.toDataURL()}",light).split(",")[1]))).convert("RGB")
-    big=ring(720,[.82,.7,.55],200); ic=Image.new("RGB",(660,660)); ic.paste(big.crop((30,40,690,700)),(0,0))
+    # 거의 다 찬 고리. 살짝 밝게 올리고 둘레에 여백을 둔다
+    big=ring(1000,[.93,.86,.78],320); lut=[round(255*min(1,(i/255)**.86*1.04)) for i in range(256)]; lit=big.point(lut*3); bb=lit.convert("L").point(lambda v:255 if v>40 else 0).getbbox(); print(bb)
+    side=round(max(bb[2]-bb[0],bb[3]-bb[1])/.76); cx,cy=(bb[0]+bb[2])//2,(bb[1]+bb[3])//2; ic=Image.new("RGB",(side,side)); ic.paste(lit,(side//2-cx,side//2-cy))
     for s in (180,192,512): ic.resize((s,s),Image.LANCZOS).save(f"public/icon-{s}.png")
+    if "icon" in sys.argv: sys.exit()
+    big=ring(720,[.82,.7,.55],200)
     og=Image.new("RGB",(1200,630)); og.paste(big.crop((0,45,720,675)),(240,0)); og.save("public/og.jpg",quality=93)
     for th in ("black","white"):
         fr=[]

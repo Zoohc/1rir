@@ -29,7 +29,8 @@ function take(got: Row[], k: Mark) {
     const own = mine.get(r.id), clean = k.first || own === undefined || hash(own ?? "") === k.sig[r.id];
     if (r.id === SETUP) { if (clean && r.body) setup = JSON.parse(r.body); }
     else if (r.id === NOW) { if (r.body && (k.first ? !S.get().active : clean)) act = JSON.parse(r.body); }
-    else if (r.gone) gone.push(r.id); else if (r.body && (clean || own === undefined)) ss.push(JSON.parse(r.body));
+    else if (r.gone) gone.push(r.id);
+    else if (r.body && own !== null) { const far = JSON.parse(r.body) as Session, mine = own ? (JSON.parse(own) as Session) : null; if (mine && own !== r.body && (mine.mod ?? 0) > (far.mod ?? 0)) { k.sig[r.id] = ""; continue; } if (clean) ss.push(far); }
     k.sig[r.id] = hash(r.body ?? "");
   }
   const st = S.get(), dead = new Set([...(st.gone ?? []), ...gone]), by = new Map(st.sessions.map((s) => [s.id, s])); for (const s of ss) by.set(s.id, s);

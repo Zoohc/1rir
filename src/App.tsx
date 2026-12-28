@@ -6,6 +6,7 @@ import { find, show, use, set } from "./store";
 import { BASE, Btn, Face, Ico, Icon, Move, Pad, Roll, Sheet, Thumb, Toast, beep, copy, css, exName, toast, unlock } from "./ui";
 import { Trend } from "./chart";
 import { Count, Peak, Rings, Rise, Splash, burst } from "./fx";
+import { hold } from "./live";
 import { again, join, linkText, useCloud } from "./cloud";
 import { canFolder, connect, resume, take, takeText, useDisk } from "./disk";
 import { blob, calendar, card, give } from "./share";
@@ -17,18 +18,27 @@ const big = (kg: number) => Math.round(+show(kg)).toLocaleString("en-US");
 const useNow = (on: boolean) => { const [n, f] = useState(Date.now()); useEffect(() => { f(Date.now()); if (!on) return; const i = setInterval(() => f(Date.now()), 250); return () => clearInterval(i); }, [on]); return n; };
 const Arrow = ({ c }: { c?: Call }) => (!c || c.dir === "learn" || c.dir === "hold" ? null : <span className={`arrow ${c.dir === "up" ? "up" : "down"}`} aria-label={c.dir === "up" ? "증량" : "감량"}><Icon n={c.dir === "up" ? "up" : "down"} s={13} w={3.2} />{show(Math.abs(c.to - c.from))}</span>);
 
+function Dots({ days, k, go, tell }: { days: Day[]; k: number; go: (n: number) => void; tell: { current: ((n: number) => void) | null } }) {
+  const st = use((s) => s), [n, setN] = useState(k); useEffect(() => { tell.current = setN; return () => { tell.current = null; }; }, [tell]); useEffect(() => setN(k), [k]);
+  return <div className="dots">{days.map((d, i) => { const did = S.doneThisWeek(st, d.id); return <button type="button" key={d.id} aria-label={d.name} className={`${i === n ? "on" : ""} ${did ? "did" : ""}`} onClick={() => go(i)}><i>{did && <Icon n="check" s={12} w={4} />}</i></button>; })}</div>;
+}
 // ── 첫 화면: 오늘 할 것 하나. 옆으로 밀면 다른 날, 끝은 자유운동 ──────────
 function Home({ at, setAt, edit, start, log, gear, load }: { load: () => void; at: string; setAt: (id: string) => void; edit: (id: string) => void; start: (d: Day) => void; log: () => void; gear: () => void }) {
   const st = use((s) => s), days = useMemo(() => [...st.routine, FREE], [st.routine]), rail = useRef<HTMLDivElement>(null), k = Math.max(0, days.findIndex((d) => d.id === at)), day = days[k], free = day.id === FREE.id;
-  const slide = (n: number, smooth = true) => { const r = rail.current, el = r?.children[n] as HTMLElement | undefined; if (r && el) r.scrollTo({ left: el.offsetLeft - (r.clientWidth - el.clientWidth) / 2, behavior: smooth ? "smooth" : "instant" }); };
-  useEffect(() => slide(k, false), [days.length]); // eslint-disable-line
-  const scroll = () => { const r = rail.current!, c = r.scrollLeft + r.clientWidth / 2; let b = 0; [...r.children].forEach((e, n) => { const x = e as HTMLElement; if (Math.abs(x.offsetLeft + x.clientWidth / 2 - c) < Math.abs((r.children[b] as HTMLElement).offsetLeft + x.clientWidth / 2 - c)) b = n; }); if (days[b].id !== at) setAt(days[b].id);
-    [...r.children].forEach((e) => { const x = e as HTMLElement, q = Math.max(-1.2, Math.min(1.2, (x.offsetLeft + x.clientWidth / 2 - c) / x.clientWidth)); x.style.setProperty("--x", q.toFixed(3)); x.style.setProperty("--a", Math.abs(q).toFixed(3)); }); };
+  // 넘기는 동안에는 보이는 두 장만 직접 움직이고, 멈춘 뒤에 한 번만 화면을 고친다
+  const dot = useRef<(n: number) => void>(null), wait = useRef(0), raf = useRef(0), w = useRef(0), seen = useRef<number[]>([]);
+  const paint = () => { raf.current = 0; const r = rail.current; if (!r) return; w.current ||= (r.children[0] as HTMLElement).offsetWidth; const p = r.scrollLeft / w.current, now = [Math.floor(p), Math.ceil(p)];
+    for (const n of new Set([...seen.current, ...now])) { const el = r.children[n] as HTMLElement | undefined; if (!el) continue; const x = Math.max(-1, Math.min(1, n - p)), a = Math.abs(x), [f, b] = el.children as unknown as HTMLElement[]; f.style.transform = `translate3d(${(x * -18).toFixed(2)}%,0,0) scale(${(1 - a * 0.26).toFixed(4)})`; b.style.transform = `translate3d(${(x * 30).toFixed(2)}%,0,0)`; f.style.opacity = b.style.opacity = (1 - a * 0.84).toFixed(3); }
+    seen.current = now; dot.current?.(Math.max(0, Math.min(days.length - 1, Math.round(p)))); };
+  const rest = () => { clearTimeout(wait.current); const r = rail.current; if (!r || !w.current) return; const n = Math.max(0, Math.min(days.length - 1, Math.round(r.scrollLeft / w.current))); hold(false); if (days[n].id !== at) setAt(days[n].id); };
+  const scroll = () => { hold(true); raf.current ||= requestAnimationFrame(paint); clearTimeout(wait.current); wait.current = window.setTimeout(rest, 120); };
+  const slide = (n: number, smooth = true) => { const r = rail.current; if (!r) return; w.current = (r.children[0] as HTMLElement).offsetWidth; r.scrollTo({ left: n * w.current, behavior: smooth ? "smooth" : "instant" }); if (!smooth) { seen.current = days.map((_, i) => i); paint(); } };
+  useEffect(() => { slide(k, false); const f = () => slide(k, false); addEventListener("resize", f); return () => { removeEventListener("resize", f); clearTimeout(wait.current); cancelAnimationFrame(raf.current); hold(false); }; }, [days.length]); // eslint-disable-line
   return <main className="page home">
     <header className="top"><Saved />{!st.sessions.length && !st.active && !linkText() && <Ico n="paste" className="saved ask" label="기록 불러오기" s={26} onClick={load} />}<span /><Ico n="gear" label="설정" s={26} onClick={gear} /></header>
     <div className="rail" ref={rail} onScroll={scroll}>{days.map((d, n) => <button type="button" key={d.id} className={`day ${n === k ? "on" : ""}`} aria-label={`${d.name}${n === k ? (d.id === FREE.id ? " 시작" : " 수정") : "로 바꾸기"}`} aria-current={n === k} onClick={() => (n !== k ? slide(n) : d.id === FREE.id ? start(d) : edit(d.id))}>
-      <span className="fig">{d.items.length ? <Move e={find(d.items[0].ex)} play={n === k} /> : <Icon n="plus" s={120} w={0.9} />}</span><b>{n === k ? <Rise t={d.name} /> : d.name}</b></button>)}</div>
-    <div className="dots">{days.map((d, n) => <button type="button" key={d.id} aria-label={d.name} className={`${n === k ? "on" : ""} ${S.doneThisWeek(st, d.id) ? "did" : ""}`} onClick={() => slide(n)}><i>{S.doneThisWeek(st, d.id) && <Icon n="check" s={12} w={4} />}</i></button>)}</div>
+      <span className="fig">{d.items.length ? <Move e={find(d.items[0].ex)} play={n === k} /> : <Icon n="plus" s={120} w={0.9} />}</span><b>{d.name}</b></button>)}</div>
+    <Dots days={days} k={k} go={slide} tell={dot} />
     <nav className="dock"><Ico n={free ? "new" : "pen"} label={free ? "새 루틴 만들기" : "루틴 수정"} s={26} onClick={() => edit(free ? S.newDay() : day.id)} /><Btn className="go" label={st.active ? "이어서 하기" : "운동 시작"} disabled={!st.active && !free && !day.items.length} onClick={(v) => { unlock(); burst(v.currentTarget, { far: 96, n: 18 }); start(day); }}>{st.active && <span className="pulse" />}<Icon n="play" s={38} /></Btn><Ico n="chart" label="기록" s={26} onClick={log} /></nav>
   </main>;
 }
@@ -46,11 +56,11 @@ function Ready({ day, close, go }: { day: Day | null; close: () => void; go: (c:
 
 // ── 루틴 수정 ───────────────────────────
 function Edit({ id, back, view, add }: { id: string; back: () => void; view: (f: Focus) => void; add: () => void }) {
-  const st = use((s) => s), day = st.routine.find((d) => d.id === id), [drag, setDrag] = useState<{ k: number; y: number; dy: number } | null>(null), [sure, setSure] = useState(false), H = 84;
+  const st = use((s) => s), day = st.routine.find((d) => d.id === id), [drag, setDrag] = useState<{ k: number; y: number; dy: number } | null>(null), [sure, setSure] = useState(false), [again, setAgain] = useState(false), H = 84;
   if (!day) return null;
   const to = drag ? Math.max(0, Math.min(day.items.length - 1, drag.k + Math.round(drag.dy / H))) : 0;
   const move = (from: number, n: number) => n >= 0 && n < day.items.length && S.editRoutine(id, (q) => { const c = [...q], [m] = c.splice(from, 1); c.splice(n, 0, m); return c; });
-  return <main className="page edit"><header className="top"><Ico n="back" label="뒤로" s={26} onClick={back} /><input value={day.name} maxLength={12} aria-label="루틴 이름" onChange={(e) => S.editDay(id, { name: e.target.value })} onBlur={(e) => !e.target.value.trim() && S.editDay(id, { name: "루틴" })} /><Ico n="trash" label={sure ? "정말 지우기" : "루틴 지우기"} on={sure} disabled={st.routine.length < 2} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 2500); return; } back(); S.removeDay(id); }} /></header>
+  return <main className="page edit"><header className="top"><Ico n="back" label="뒤로" s={26} onClick={back} /><input value={day.name} maxLength={12} aria-label="루틴 이름" onChange={(e) => S.editDay(id, { name: e.target.value })} onBlur={(e) => !e.target.value.trim() && S.editDay(id, { name: "루틴" })} /><Ico n="reset" label="초기화" onClick={() => setAgain(true)} /><Ico n="trash" label={sure ? "정말 지우기" : "루틴 지우기"} on={sure} disabled={st.routine.length < 2} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 2500); return; } back(); S.removeDay(id); }} /></header>
     <div className="body">{day.items.map((i, k) => { const e = find(i.ex), me = drag?.k === k, shift = drag && !me ? (k > drag.k && k <= to ? -H : k < drag.k && k >= to ? H : 0) : 0;
       return <div key={i.uid} className={`item ${me ? "lift" : ""}`} style={me || shift ? { transform: `translateY(${me ? drag!.dy : shift}px)` } : undefined}>
         <Btn className="cut" label={`${e?.name} 빼기`} onClick={() => S.editRoutine(id, (q) => q.filter((z) => z.uid !== i.uid))}><Icon n="minus" s={15} w={3.4} /></Btn>
@@ -58,6 +68,7 @@ function Edit({ id, back, view, add }: { id: string; back: () => void; view: (f:
         <span className="handle" role="button" tabIndex={0} aria-label={`${e?.name} 순서 옮기기`} onKeyDown={(v) => { if (v.key === "ArrowUp") move(k, k - 1); if (v.key === "ArrowDown") move(k, k + 1); }} onPointerDown={(v) => { v.currentTarget.setPointerCapture(v.pointerId); setDrag({ k, y: v.clientY, dy: 0 }); }} onPointerMove={(v) => drag && setDrag({ ...drag, dy: v.clientY - drag.y })} onPointerUp={() => { if (drag && to !== drag.k) move(drag.k, to); setDrag(null); }} onPointerCancel={() => setDrag(null)}><Icon n="grip" /></span>
       </div>; })}</div>
     <nav className="dock"><Btn className="go" label="운동 추가" onClick={add}><Icon n="plus" s={36} w={2.4} /></Btn></nav>
+    <Sheet open={again} close={() => setAgain(false)}><div className="undo"><Btn className="cta" onClick={() => { S.resetDay(id); setAgain(false); toast("처음으로 돌렸어요"); }}><Icon n="reset" s={22} />{S.isBase(id) ? `${day.name} 초기화` : `${day.name} 비우기`}</Btn><Btn className="cta ghost" onClick={() => { setAgain(false); back(); S.resetAll(); toast("처음으로 돌렸어요"); }}><Icon n="reset" s={22} />루틴 전체 초기화</Btn></div></Sheet>
   </main>;
 }
 
@@ -98,7 +109,7 @@ function Workout({ leave, done, view, add }: { leave: () => void; done: (s: Sess
     <div className="reel" ref={page} onScroll={scroll}>
       {a.ex.map((x, k) => { const e = find(x.ex); if (!e) return <section key={x.uid} />; const at = x.sets.findIndex((q) => !q.done);
         return <section key={x.uid + x.ex} className={`ex ${k === cur ? "cur" : ""}`}>
-          <Btn className="show" label={`${e.name} 크게 보기`} onClick={() => view({ id: x.ex, from: "workout", x: k, uid: x.uid })}><Move e={e} play={k === cur} /><b>{k === cur ? <Rise t={e.name} /> : e.name}<Arrow c={x.call} /></b></Btn>
+          <Btn className="show" label={`${e.name} 크게 보기`} onClick={() => view({ id: x.ex, from: "workout", x: k, uid: x.uid })}><Move e={e} play={k === cur} half /><b>{k === cur ? <Rise t={e.name} /> : e.name}<Arrow c={x.call} /></b></Btn>
           <div className="sets">{x.sets.map((q, n) => <Row key={n} q={q} n={n} x={k} e={e} unit={g.unit} near={x.est === "near"} on={n === at} tick={() => tick(k, n)} pad={(f) => setPad({ x: k, s: n, f })} />)}
             {full(x) && <div className="faces small" role="group" aria-label="운동 느낌">{([["pain", "x", "통증"], ["heavy", 1, "무거움"], ["good", 3, "적당"], ["light", 4, "가벼움"]] as [Feel, 1 | 3 | 4 | "x", string][]).map(([f, m, n]) => <Btn key={f} label={n} aria-pressed={x.feel === f} className={x.feel === f ? "on" : ""} onClick={(v) => { burst(v.currentTarget, { far: 58, n: 12 }); feel(k, f); }}><Face k={m} s={44} /></Btn>)}</div>}
             <div className="more">{more && k === cur ? KINDS.map((q) => <button type="button" key={q} onClick={() => { S.addSet(k, q); setMore(false); }}>{KIND[q]}</button>) : <Btn label="세트 추가" onClick={() => { setCur(k); setMore(true); }}><Icon n="plus" s={24} w={2.4} /></Btn>}</div></div>
@@ -272,8 +283,8 @@ export default function App() {
   const [page, setPage] = useState<"home" | "work" | "log" | "edit">("home"), [at, setAt] = useState(() => S.get().active?.day || S.today(S.get()).id), [ready, setReady] = useState<Day | null>(null), [focus, setFocus] = useState<Focus | null>(null), [lib, setLib] = useState<((e: Exercise) => void) | null>(null), [conf, setConf] = useState(false), [fin, setFin] = useState<{ s: Session; fresh: boolean; open?: boolean } | null>(null), [wipe, setWipe] = useState<{ t: string; k: number } | null>(null);
   useEffect(() => { document.documentElement.dataset.theme = theme; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "white" ? "#ffffff" : "#000000"); }, [theme]);
   useEffect(() => { navigator.storage?.persist?.().catch(() => {}); }, []);
-  // 헬스장에서 인터넷이 끊겨도 보이게 내 루틴의 동작을 미리 받아 둔다
-  useEffect(() => { if (!import.meta.env.PROD) return; const t = setTimeout(() => { for (const m of new Set(S.get().routine.flatMap((d) => d.items.map((i) => find(i.ex)?.motion)))) if (m) fetch(`${BASE}move/${theme}/${m}.webp`).catch(() => {}); }, 6000); return () => clearTimeout(t); }, [theme]);
+  // 헬스장에서 인터넷이 끊겨도 보이게 내 루틴의 그림을 미리 받아 둔다
+  useEffect(() => { if (!import.meta.env.PROD) return; const t = setTimeout(() => { for (const m of new Set(S.get().routine.flatMap((d) => d.items.map((i) => find(i.ex)?.motion)))) if (m) fetch(`${BASE}still/${theme}/${m}.webp`).catch(() => {}); }, 4000); return () => clearTimeout(t); }, [theme]);
   const [tab, setTab] = useState<"list" | undefined>();
   // 기록이 붙은 주소로 열면 바로 넣고 달력을 보여 준다
   useEffect(() => { const go = async () => { if (location.hash.startsWith("#k=")) { const h = location.hash; history.replaceState(null, "", location.pathname); if (await linkUp(h)) { setTab("list"); setPage("log"); } return; } if (!location.hash.startsWith("#r=")) return; const h = location.hash; history.replaceState(null, "", location.pathname); try { const n = await takeText(h); toast(n > 0 ? `${n}일 불러옴` : "이미 있는 기록"); setTab("list"); setPage("log"); } catch { toast("링크가 잘렸어요"); } }; go(); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
