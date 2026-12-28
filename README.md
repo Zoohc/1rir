@@ -15,13 +15,13 @@ npm run build    # dist/ → gh-pages 브랜치로 배포
 - `src/coach.ts` 다음 무게를 정하는 규칙
 - `src/data.ts` 운동 목록과 루틴
 - `src/share.ts` 공유 이미지
-- `motion/` 운동 동작을 굽는 스크립트. free-exercise-3d 를 받아 `ex_1rir.js`, `scene_mono.js` 는 `src/` 에, 나머지는 맨 위에 넣고 `python3 bake.py 0/1`
+- `src/live/` 실시간 3D 사람(워커에서 그림). `motion/bake.py` 는 구도와 정지 그림을 굽는다
 
 기록은 기기에만 저장됩니다.
 
 ## 쓰인 것
 
-운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `motion/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
+운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `src/live/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
 
 유튜브 채널 '급진적 과부하'와 관계없는 개인용 앱입니다.
 
