@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 from PIL import Image
 sh=[]
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path="/usr/bin/google-chrome"); c=b.new_context(viewport={"width":430,"height":932},has_touch=True,is_mobile=True,locale="ko-KR",timezone_id="Asia/Seoul",ignore_https_errors=True); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:400]))
+    b=p.chromium.launch(executable_path="/usr/bin/google-chrome",args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]); c=b.new_context(viewport={"width":430,"height":932},has_touch=True,is_mobile=True,locale="ko-KR",timezone_id="Asia/Seoul",ignore_https_errors=True); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:400]))
     def s(n): g.screenshot(path=f"/tmp/m_{n}.png"); sh.append(n)
     d=json.load(open(sys.argv[2])); g.goto(sys.argv[1]); g.wait_for_timeout(500); 
     th=sys.argv[3] if len(sys.argv)>3 else "black"
@@ -19,7 +19,7 @@ with sync_playwright() as p:
             T(); g.wait_for_timeout(200)
             if g.locator(".pad").count(): [g.tap(f".keys button:has-text('{k}')") for k in "20"]; g.tap(".pad .cta"); g.wait_for_timeout(300)
         g.locator(".cur .faces button").nth(2).tap(); g.wait_for_timeout(1200)
-    g.evaluate("document.querySelector('.reel').scrollTo({top:1e6,behavior:'instant'})"); g.wait_for_timeout(500); g.tap(".last .go"); g.wait_for_timeout(420); s("fwipe"); g.wait_for_timeout(1750); s("rings"); g.wait_for_timeout(2300); s("done")
+    g.evaluate("document.querySelector('.reel').scrollTo({top:1e6,behavior:'instant'})"); g.wait_for_timeout(500); g.tap(".last .go"); g.wait_for_timeout(420); s("fwipe"); g.wait_for_timeout(1500); s("rings"); g.wait_for_timeout(9000); s("done"); g.wait_for_selector(".fin .go:not([disabled])",timeout=90000)
     with g.expect_download() as dl: g.tap(".fin .go")
     dl.value.save_as("/tmp/m_card.png"); g.tap(".dock [aria-label='닫기']"); g.wait_for_timeout(500); g.tap("[aria-label='기록']"); g.wait_for_timeout(1300); s("log"); g.locator(".picks button").nth(2).tap(); g.wait_for_timeout(1300); s("one"); g.locator(".tabs button").nth(2).tap(); g.wait_for_timeout(900); s("cal"); b.close()
 n=len(sh); W,H=300,650; r=(n+6)//7; o=Image.new("RGB",((W+8)*7,(H+8)*r),(120,120,128))

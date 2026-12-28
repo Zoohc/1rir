@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import * as S from "./store";
 import { unzip } from "./legacy";
+import { unpack } from "./pack";
 
 type Dir = FileSystemDirectoryHandle & { values(): AsyncIterable<FileSystemHandle>; queryPermission(o: object): Promise<string>; requestPermission(o: object): Promise<string> };
 const db = () => new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open("1rir", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -62,11 +63,14 @@ export async function connect() {
 }
 export async function resume() { if (!dir) return connect(); if ((await dir.requestPermission(RW)) === "granted") { await sync(true); return true; } return false; }
 
+/** 복사한 기록 꾸러미. 꾸러미가 아니면 -1 */
+export async function takeText(t: string): Promise<number> { const ss = await unpack(t); return ss ? S.absorb({ v: 1, sessions: ss }) : -1; }
 /** 파일에서 가져오기. 늘어난 기록 수 */
 export async function take(files: File[]): Promise<number> {
   let n = 0;
   for (const f of files) {
     if (/\.json$/i.test(f.name)) { n += S.absorb(JSON.parse(await f.text())); continue; }
+    if (/\.txt$/i.test(f.name)) { const k = await takeText(await f.text()); if (k >= 0) { n += k; continue; } }
     const docs = /\.zip$/i.test(f.name) ? await unzip(await f.arrayBuffer()) : [{ name: f.name, text: await f.text() }], i = S.readAny(docs); if (i.sessions.length) S.merge(i); n += i.sessions.length;
   }
   return n;

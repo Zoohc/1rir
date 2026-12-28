@@ -1,31 +1,30 @@
 // 공유 이미지 1080×1920. 달성률 고리 셋, 총 kg, 한 종목. 단색 바탕에 그림자 없음.
-import { drawRings, HUES } from "./rings";
+import { flat } from "./fx";
+import { shot, TONE } from "./ring3d";
 import type { Session } from "./coach";
 import { bestText, dateOf, find, get, rings, show, volume } from "./store";
 
 const F = '"Pretendard Variable", -apple-system, sans-serif', N = '"Archivo Variable", "Pretendard Variable", sans-serif';
 export async function card(s: Session, light: boolean): Promise<HTMLCanvasElement> {
   const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d")!;
-  const ink = light ? "#000" : "#fff", dim = light ? "#77777d" : "#8f8f95", tone = HUES.map((h) => h[2]), nick = get().settings.nick;
+  const ink = light ? "#000" : "#fff", dim = light ? "#77777d" : "#8f8f95", tone = TONE, nick = get().settings.nick;
   const unit = get().settings.unit, total = Math.round(+show(volume(s))).toLocaleString("en-US"), names = s.ex.map((x) => find(x.ex)?.name ?? "").join("");
   await Promise.all([document.fonts.load(`800 100px ${N}`, "0123456789,kglb"), document.fonts.load(`700 40px ${F}`, names + s.name + nick + "종목세트횟수맨몸%0123456789" + dateOf(s.start)), document.fonts.load(`500 40px ${F}`, names + "맨몸세트" + dateOf(s.start))]).catch(() => {});
   const pics = await Promise.all(s.ex.slice(0, 13).map((x) => new Promise<HTMLImageElement | null>((ok) => { const m = find(x.ex)?.motion; if (!m) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${import.meta.env.BASE_URL}thumb/${light ? "white" : "black"}/${m}.webp`; })));
   g.fillStyle = light ? "#fff" : "#000"; g.fillRect(0, 0, W, H);
   const text = (t: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = "left") => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); return g.measureText(t).width; };
-  // 종목이 많으면 고리를 줄여 목록에 자리를 준다
-  const list = s.ex.slice(0, 13), n = list.length, rh = n <= 5 ? 112 : n <= 6 ? 96 : n <= 8 ? 82 : n <= 10 ? 68 : 58, R = n <= 6 ? 370 : n <= 8 ? 340 : 320, lw = R * 0.108, cy = 210 + R + lw / 2, v = rings(s);
+  // 고리, 총 kg, 퍼센트, 한 종목. 종목이 많으면 위를 줄여 자리를 준다
+  const list = s.ex.slice(0, 13), n = list.length, rh = n <= 5 ? 104 : n <= 7 ? 88 : n <= 9 ? 74 : n <= 11 ? 62 : 54, S0 = n <= 5 ? 900 : n <= 7 ? 820 : n <= 9 ? 760 : 700, v = rings(s);
+  const art = (await shot(v, light, S0)) ?? flat(v, light, S0);
+  const ty = 158 - S0 * 0.05; g.drawImage(art, (W - S0) / 2, ty, S0, S0);
   text(dateOf(s.start), 90, 130, `600 38px ${F}`, dim); text(s.name, W - 90, 130, `700 38px ${F}`, ink, "right");
-  drawRings(g, W / 2, cy, R + lw / 2, v, light);
-  const room = (R + lw / 2) * 0.55 * 1.62; let size = 150; const num = (px: number) => `800 ${px}px ${N}`;
-  g.font = num(size); while (g.measureText(total).width > room && size > 60) g.font = num(size -= 2);
-  text(total, W / 2, cy + size * 0.33, num(size), ink, "center"); text(unit, W / 2, cy + size * 0.33 + 62, `700 42px ${F}`, dim, "center");
-  // 고리 이름과 퍼센트
-  const ly = cy + R + lw / 2 + 84; ["종목", "세트", "횟수"].forEach((t, k) => { const x = W / 2 + (k - 1) * 260, p = `${Math.round(v[k] * 100)}%`; g.font = `700 36px ${F}`; const a = g.measureText(p).width; g.font = `600 36px ${F}`; const b = g.measureText(t).width, w = 34 + b + 12 + a, x0 = x - w / 2; g.fillStyle = tone[k]; g.beginPath(); g.arc(x0 + 11, ly - 13, 11, 0, 7); g.fill(); text(t, x0 + 34, ly, `600 36px ${F}`, dim); text(p, x0 + 46 + b, ly, `700 36px ${F}`, ink); });
-  // 한 종목
-  const top = ly + 60, fs = Math.min(50, rh * 0.46), y0 = top + (1800 - top - n * rh) / 2;
+  const by = ty + S0 * 0.93; let size = 190; const num = (px: number) => `850 ${px}px ${N}`; g.font = num(size); while (g.measureText(total).width > 760 && size > 80) g.font = num(size -= 4);
+  const tw = g.measureText(total).width, uw = (g.font = `700 54px ${F}`, g.measureText(unit).width), x0 = (W - tw - uw - 16) / 2, ny = by + size * 0.78; text(total, x0, ny, num(size), ink); text(unit, x0 + tw + 16, ny, `700 54px ${F}`, dim);
+  const ly = ny + 88; ["종목", "세트", "횟수"].forEach((t, k) => { const x = W / 2 + (k - 1) * 262, p = `${Math.round(v[k] * 100)}%`; g.font = `700 36px ${F}`; const a = g.measureText(p).width; g.font = `600 36px ${F}`; const b = g.measureText(t).width, w = 36 + b + 12 + a, q = x - w / 2; g.fillStyle = tone[k]; g.beginPath(); g.roundRect(q, ly - 25, 22, 22, 7); g.fill(); text(t, q + 36, ly, `600 36px ${F}`, dim); text(p, q + 48 + b, ly, `700 36px ${F}`, ink); });
+  const top = ly + 46, fs = Math.min(46, rh * 0.46), y0 = top + Math.max(0, (1800 - top - n * rh) / 2);
   list.forEach((q, i) => {
-    const y = y0 + rh * (i + 0.5) + fs * 0.36, w = text(bestText(q), W - 90, y, `600 ${fs * 0.9}px ${F}`, dim, "right"); let f = fs; const t = find(q.ex)?.name ?? "", ph = Math.min(104, rh * 0.96), tx = 90 + ph + 22;
-    const pic = pics[i]; if (pic) g.drawImage(pic, 84, y0 + rh * (i + 0.5) - ph / 2, ph, ph);
+    const y = y0 + rh * (i + 0.5) + fs * 0.36, w = text(bestText(q), W - 90, y, `600 ${fs * 0.9}px ${F}`, dim, "right"), t = find(q.ex)?.name ?? "", ph = Math.min(98, rh * 0.96), tx = 90 + ph + 22, pic = pics[i]; let f = fs;
+    if (pic) g.drawImage(pic, 84, y0 + rh * (i + 0.5) - ph / 2, ph, ph);
     g.font = `700 ${f}px ${F}`; while (g.measureText(t).width > W - 120 - tx - w && f > 20) g.font = `700 ${--f}px ${F}`; text(t, tx, y, g.font, ink);
   });
   text(nick || "1RIR", W / 2, 1862, nick ? `700 32px ${F}` : `800 32px ${N}`, dim, "center");
