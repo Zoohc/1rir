@@ -33,6 +33,8 @@ export const set = (f: (s: State) => Partial<State>) => {
   save();
   subs.forEach((g) => g());
 };
+/** 이 기기를 처음 상태로. 화면 설정만 남긴다 */
+export const reset = () => { cut = over = false; const { theme, tint, unit } = state.settings, f = fresh(); set(() => ({ ...f, gone: [], settings: { ...f.settings, theme, tint, unit } })); };
 export const watch = (f: () => void) => { subs.add(f); };
 export const use = <T,>(pick: (s: State) => T): T => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => pick(state));
 

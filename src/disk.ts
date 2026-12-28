@@ -63,6 +63,9 @@ export async function connect() {
 }
 export async function resume() { if (!dir) return connect(); if ((await dir.requestPermission(RW)) === "granted") { await sync(true); return true; } return false; }
 
+/** 로그아웃: 이 기기의 사본과 폴더 연결을 지운다. 폴더 안의 파일은 그대로 남는다 */
+export async function clear() { dir = null; await run.catch(() => {}); for (const k of ["dir", "sigs", "seen", "state"]) await write(k, null); say({ at: "none" }); }
+
 /** 복사한 기록 꾸러미. 꾸러미가 아니면 -1 */
 export async function takeText(t: string): Promise<number> { const ss = await unpack(t); return ss ? S.absorb({ v: 1, sessions: ss }) : -1; }
 /** 파일에서 가져오기. 늘어난 기록 수 */

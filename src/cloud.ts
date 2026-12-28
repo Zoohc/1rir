@@ -61,6 +61,7 @@ async function call(send: Row[], since: number, last = false): Promise<{ rows: R
   return j;
 }
 let run: Promise<unknown> = Promise.resolve(), retry = 0, t = 0;
+const forget = () => { try { localStorage.removeItem(KEY); localStorage.removeItem(MARK); } catch { /* 없음 */ } };
 const sync = (pull: boolean) => (run = run.then(async () => {
   if (!code(get(KEY) ?? "")) return; const k = mark(); clearTimeout(retry);
   // 받았다고 적혀 있는데 이 기기에 없는 기록이 있으면 처음부터 다시 받는다
@@ -70,14 +71,21 @@ const sync = (pull: boolean) => (run = run.then(async () => {
     const now = Date.now(), out: Row[] = []; for (const [id, body] of rows(S.get())) if (k.sig[id] !== hash(body ?? "")) out.push({ id, body, mod: now, gone: body === null ? 1 : 0 });
     for (let i = 0, n = 0; i < out.length; i = n) { let size = 0; for (n = i; n < out.length && (n === i || size + (out[n].body?.length ?? 0) < 4e5); n++) size += out[n].body?.length ?? 0; const part = out.slice(i, n); say("busy"); const g = await call(part, k.since); for (const r of part) k.sig[r.id] = hash(r.body ?? ""); take(g.rows.filter((r) => !part.some((p) => p.id === r.id && p.mod === r.mod)), k); k.since = g.seq; put(MARK, JSON.stringify(k)); }
     say("on");
-  } catch (e) { const m = (e as Error).message; say(m === "key" ? "key" : "wait"); if (m !== "key") retry = window.setTimeout(() => sync(true), 30000); }
+  } catch (e) { const m = (e as Error).message;
+    // 끊긴 열쇠는 버린다. 남겨 두면 다시 붙어 보느라 로그인 창이 계속 새로 그려진다. 기록은 그대로 둔다
+    if (m === "key") forget(); say(m === "key" ? "key" : "wait"); if (m !== "key") retry = window.setTimeout(() => sync(true), 30000); }
 }));
 /** 연결됐는지, 서버에 닿지 못했는지 */
 export const reached = () => at === "on";
 /** 연결 글이면 연결하고 true. 틀린 열쇠면 false, 연결 글이 아니면 null */
 export async function join(text: string): Promise<boolean | null> {
   const c = code(text); if (!c) return null; const old = get(KEY); if (old !== c.text) { put(KEY, c.text); try { localStorage.removeItem(MARK); } catch { /* 없음 */ } }
-  await sync(true); if ((at as Cloud) === "key") { if (old) put(KEY, old); else localStorage.removeItem(KEY); say("off"); return false; } return true;
+  await sync(true); if ((at as Cloud) === "key") { if (old && old !== c.text) put(KEY, old); say(get(KEY) ? "wait" : "off"); if (get(KEY)) sync(true); return false; } return true;
+}
+/** 다 올렸는지 확인한 뒤 이 기기에서 열쇠와 기록을 지운다. 아직 못 올린 것이 있으면 false */
+export async function logout(clear: () => Promise<void>): Promise<boolean> {
+  clearTimeout(t); t = 0; await sync(true); if ((at as Cloud) !== "on") return false; const k = mark(); for (const [id, body] of rows(S.get())) if (k.sig[id] !== hash(body ?? "")) return false;
+  forget(); await clear(); S.reset(); say("off"); return true;
 }
 export function start() {
   let last = S.get(); S.watch(() => { if (S.get() === last) return; last = S.get(); clearTimeout(t); t = window.setTimeout(() => { t = 0; sync(false); }, 800); });

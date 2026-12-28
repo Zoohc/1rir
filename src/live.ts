@@ -24,5 +24,6 @@ export function claim(el: HTMLElement, id: string, theme: string, half = false) 
   return () => { const top = spots.at(-1) === s; spots.splice(spots.indexOf(s), 1); if (top) { if (cv?.parentElement === el) cv.remove(); show(); } };
 }
 /** 넘기는 동안은 멈춘 그림으로 둔다 */
-export function hold(h: boolean) { if (h === held) return; held = h; send?.({ on: live() }); }
+const why = new Set<string>();
+export function hold(h: boolean, who = "scroll") { if (h) why.add(who); else why.delete(who); if (why.size > 0 === held) return; held = !held; send?.({ on: live() }); }
 document.addEventListener("visibilitychange", () => send?.({ on: live() }));
