@@ -6,7 +6,7 @@ JS="window.turnstile={render(e,o){setTimeout(()=>o.callback('good'),400);return 
 with sync_playwright() as p:
     b=p.webkit.launch(); d=dict(p.devices["iPhone 14 Pro Max"])
     def dev():
-        c=b.new_context(**d,locale="ko-KR"); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); c.route("**/challenges.cloudflare.com/**",lambda r:r.fulfill(body=JS,content_type="text/javascript")); return g
+        c=b.new_context(**d,locale="ko-KR",service_workers="block"); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); c.route("**/challenges.cloudflare.com/**",lambda r:r.fulfill(body=JS,content_type="text/javascript")); return g
     def fill(g,i,*q): g.fill("[name=username]",i); g.fill("[name=password]",q[0]); (len(q)>1 and g.fill("[name=again]",q[1])); g.wait_for_selector(".link .cta:not([disabled])"); g.locator(".link .cta").tap(); g.wait_for_timeout(2500)
     L=lambda g,k:g.evaluate(f"(JSON.parse(localStorage['{k}']||'{{}}').sessions||[]).length")
     g=dev(); g.goto(U+"1rir/guide.html"); g.evaluate("j=>{localStorage['1rir']=JSON.stringify({v:1,sets:2,sessions:j.sessions,custom:[]});localStorage['1rir-key']='mine'}",j); g.goto(U+"1rir/mate/"); g.wait_for_timeout(2500); g.screenshot(path="/tmp/m0.png",scale="css")
