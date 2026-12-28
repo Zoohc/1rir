@@ -1,5 +1,6 @@
 // 다른 앱과 메모에서 가져오기. 짐워크 공유 글, "벤치 60kg 5회 3세트" 같은 손메모, 그 둘이 든 zip.
 // 가져온 것도 기록으로 다 보인다. RIR 이 없으므로 ref 로 표시해 코치의 시작 무게를 잡는 데만 쓰고 진행 판단에는 쓰지 않는다.
+import { unzipSync } from "fflate";
 import { type Session, type SetLog } from "./coach";
 
 /** 이름 → 종목. 위에서부터 먼저 맞는 것. 공백과 괄호는 지우고 본다 */
@@ -60,18 +61,7 @@ export function readDocs(docs: Doc[], make?: (name: string) => string): Found {
   return { sessions: out.sort((a, b) => a.start - b.start), unknown, skipped };
 }
 
-/** 브라우저와 Node 어디서나 zip 풀기 */
+/** zip 풀기 */
 export async function unzip(buf: ArrayBuffer): Promise<Doc[]> {
-  const v = new DataView(buf), u = new Uint8Array(buf), out: Doc[] = []; let e = buf.byteLength - 22;
-  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw Error("zip");
-  let p = v.getUint32(e + 16, true);
-  for (let i = v.getUint16(e + 10, true); i > 0; i--) {
-    const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), n = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + n));
-    p += 46 + n + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-    if (!/\.(md|txt)$/i.test(name) || /__MACOSX|\/\._/.test(name)) continue;
-    const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = u.slice(s, s + size);
-    const data = how === 8 ? await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer() : raw;
-    out.push({ name, text: new TextDecoder().decode(data) });
-  }
-  return out;
+  return Object.entries(unzipSync(new Uint8Array(buf), { filter: (f) => /\.(md|txt)$/i.test(f.name) })).map(([name, b]) => { try { name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0))); } catch { /* 이미 바른 이름 */ } return { name, text: new TextDecoder().decode(b) }; }).filter((d) => !/__MACOSX|\/\._/.test(d.name));
 }
