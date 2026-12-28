@@ -112,19 +112,62 @@ function Workout({ leave, done, view, add }: { leave: () => void; done: (s: Sess
 }
 
 // ── 완료: 고리 셋, 총 kg, 한 종목 ───────────────────
-function Done({ s, close, fresh }: { s: Session; close: () => void; fresh: boolean }) {
-  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(fresh ? 0 : v), file = useRef<Blob | null>(null), [ready, setReady] = useState(false), [sure, setSure] = useState(false), r = S.rings(s);
-  const calls = useMemo(() => (fresh ? Object.fromEntries(review(s, st.sessions, (id) => find(id), S.coachingOn(st)).filter((q) => q.to !== undefined && q.from !== undefined && q.to !== q.from).map((q) => [q.ex, { dir: q.to! > q.from! ? "up" : "down", from: q.from!, to: q.to!, why: "" } as Call])) : {}), [s.id]); // eslint-disable-line
-  useEffect(() => { if (!fresh) return; const t = setTimeout(() => setN(v), 450); return () => clearTimeout(t); }, [v, fresh]);
-  useEffect(() => { let live = true; card(s, st.settings.theme === "white").then(blob).then((b) => { if (live) { file.current = b; setReady(true); } }).catch(() => toast("이미지를 만들지 못했어요")); return () => { live = false; }; }, [s.id, st.settings.theme]); // eslint-disable-line
-  return <main className="page fin"><header className="top"><Ico n="x" label="닫기" s={26} onClick={close} /><span /><Ico n="trash" label={sure ? "정말 지우기" : "기록 지우기"} on={sure} onClick={() => { if (!sure) { setSure(true); setTimeout(() => setSure(false), 2500); return; } set((q) => ({ sessions: q.sessions.filter((z) => z.id !== s.id) })); close(); }} /></header>
+function Done({ s, close, edit }: { s: Session; close: () => void; edit: () => void }) {
+  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(0), [file, share] = useCard(s), r = S.rings(s);
+  const calls = useMemo(() => Object.fromEntries(review(s, st.sessions, (id) => find(id), S.coachingOn(st)).filter((q) => q.to !== undefined && q.from !== undefined && q.to !== q.from).map((q) => [q.ex, { dir: q.to! > q.from! ? "up" : "down", from: q.from!, to: q.to!, why: "" } as Call])), [s]); // eslint-disable-line
+  useEffect(() => { const t = setTimeout(() => setN(v), 450); return () => clearTimeout(t); }, [v]);
+  return <main className="page fin"><header className="top"><Ico n="x" label="닫기" s={26} onClick={close} /><span /><Ico n="pen" label="기록 수정" s={24} onClick={edit} /></header>
     <div className="body">
-      <div className="score"><Rings v={r} play={fresh} /><output><Roll v={big(n)} /><small>{st.settings.unit}</small></output></div>
+      <div className="score"><Rings v={r} play /><output><Roll v={big(n)} /><small>{st.settings.unit}</small></output></div>
       <div className="legend">{["종목", "세트", "횟수"].map((t, k) => <span key={t}><i className={`r${k}`} />{t}<b>{Math.round(r[k] * 100)}%</b></span>)}</div>
-      {s.ex.map((x, k) => <div className="did" key={x.uid} style={css({ "--i": k })}><b>{exName(x.ex)}</b><Arrow c={calls[x.ex]} /><span>{S.bestText(x)}</span></div>)}
+      {s.ex.map((x, k) => <div className="did" key={x.uid} style={css({ "--i": k })}><Thumb e={find(x.ex)} size={52} /><b>{exName(x.ex)}</b><Arrow c={calls[x.ex]} /><span>{S.bestText(x)}</span></div>)}
     </div>
-    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="이미지 공유" disabled={!ready} onClick={() => file.current && give(file.current, `1RIR_${S.dateOf(s.start).slice(0, -2).replaceAll(".", "-")}.png`)}><Icon n="share" s={34} w={2.2} /></Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
+    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="이미지 공유" disabled={!file} onClick={share}><Icon n="share" s={34} w={2.2} /></Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
   </main>;
+}
+/** 공유 이미지를 미리 만들어 둔다 */
+function useCard(s: Session): [boolean, () => void] {
+  const theme = use((q) => q.settings.theme), file = useRef<Blob | null>(null), [ok, set] = useState(false);
+  useEffect(() => { let live = true; set(false); const t = setTimeout(() => card(s, theme === "white").then(blob).then((b) => { if (live) { file.current = b; set(true); } }).catch(() => toast("이미지를 만들지 못했어요")), 250); return () => { live = false; clearTimeout(t); }; }, [s, theme]);
+  return [ok, () => { if (file.current) give(file.current, `1RIR_${S.dateOf(s.start).slice(0, -2).replaceAll(".", "-")}.png`); }];
+}
+
+// ── 지난 기록 하루: 읽기, 연필을 누르면 고치기 ────────────────
+const local = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`; };
+function Record({ id, open, close, pick }: { id: string; open?: boolean; close: () => void; pick: (f: (e: Exercise) => void) => void }) {
+  const s = use((q) => q.sessions.find((z) => z.id === id)), g = use((q) => q.settings), [edit, setEdit] = useState(!!open), [pad, setPad] = useState<{ x: number; s: number; f: "kg" | "reps" | "min" } | null>(null), [more, setMore] = useState(-1), [bin, setBin] = useState(false);
+  useEffect(() => { if (!s || !s.ex.length) { if (s) S.removeSession(id); close(); } }, [s]); // eslint-disable-line
+  if (!s || !s.ex.length) return null;
+  const mins = Math.max(1, Math.round(activeMs(s) / 6e4)), P = pad && s.ex[pad.x]?.sets[pad.s], pe = pad && s.ex[pad.x] && find(s.ex[pad.x].ex);
+  return <main className={`page rec ${edit ? "editing" : ""}`}><header className="top"><Ico n="back" label="뒤로" s={26} onClick={close} /><span />{edit && <Ico n="trash" label="기록 삭제" s={24} onClick={() => setBin(true)} />}<Ico n={edit ? "check" : "pen"} label={edit ? "수정 끝내기" : "기록 수정"} s={24} on={edit} onClick={() => { setEdit(!edit); setMore(-1); }} /></header>
+    <div className="body">
+      <div className="head">{edit ? <input type="datetime-local" aria-label="날짜와 시작 시각" value={local(s.start)} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) S.pastWhen(id, t); }} /> : <time>{S.dateOf(s.start)}</time>}
+        {edit ? <input value={s.name} maxLength={12} aria-label="이름" onChange={(e) => S.editSession(id, (q) => ({ ...q, name: e.target.value }))} onBlur={(e) => !e.target.value.trim() && S.editSession(id, (q) => ({ ...q, name: "운동" }))} /> : <h1>{s.name}</h1>}
+        <p><b>{big(S.volume(s))}<small>{g.unit}</small></b><button type="button" disabled={!edit} aria-label="운동 시간" onClick={() => setPad({ x: -1, s: 0, f: "min" })}><b>{mins}<small>분</small></b></button></p></div>
+      {s.ex.map((x, k) => { const e = find(x.ex); return <section key={x.uid} className="rex">
+        <header><Btn className="line" label={edit ? `${exName(x.ex)} 다른 운동으로 바꾸기` : exName(x.ex)} disabled={!edit} onClick={() => pick((q) => S.pastEx(id, q, k))}><Thumb e={e} size={64} /><b>{exName(x.ex)}</b></Btn>{edit && <><Ico n="plus" label="세트 추가" s={22} onClick={() => setMore(more === k ? -1 : k)} /><Ico n="trash" label={`${exName(x.ex)} 삭제`} s={21} onClick={() => S.editSession(id, (q) => ({ ...q, ex: q.ex.filter((_, n) => n !== k) }))} /></>}</header>
+        {edit && more === k && <div className="more">{KINDS.map((q) => <button type="button" key={q} onClick={() => { S.pastAdd(id, k, q); setMore(-1); }}>{KIND[q]}</button>)}</div>}
+        {x.sets.map((q, n) => <div key={n} className={`rs ${q.kind}`}>{edit && <Btn className="cut" label="세트 삭제" onClick={() => S.pastSet(id, k, n, null)}><Icon n="minus" s={14} w={3.4} /></Btn>}<span>{KIND[q.kind]}</span><button type="button" disabled={!edit} aria-label="중량" onClick={() => setPad({ x: k, s: n, f: "kg" })}><b>{q.kg ? show(q.kg) : e?.load === "body" ? "맨몸" : 0}</b>{q.kg || e?.load !== "body" ? <small>{g.unit}</small> : null}</button><button type="button" disabled={!edit} aria-label="횟수" onClick={() => setPad({ x: k, s: n, f: "reps" })}><b>{q.reps}</b><small>회</small></button><em>{q.kind === "w" ? "" : `${q.rir} RIR`}</em></div>)}
+      </section>; })}
+      {edit && <Btn className="addx" label="운동 추가" onClick={() => pick((q) => S.pastEx(id, q))}><Icon n="plus" s={30} w={2.2} /></Btn>}
+    </div>
+    {!edit && <Foot s={s} />}
+    <Sheet open={!!pad} close={() => setPad(null)}>{pad?.f === "min" ? <Pad key="min" unit="분" step={5} value={mins} done={(v) => { if (v >= 1) S.pastMin(id, Math.round(v)); setPad(null); }} /> : pad && P && pe && <Pad key={`${pad.x}.${pad.s}${pad.f}`} unit={pad.f === "kg" ? g.unit : "회"} step={pad.f === "kg" ? Math.round(S.stepOf(pe) * (g.unit === "lb" ? S.LB : 1) * 10) / 10 : 1} value={pad.f === "kg" ? +show(P.kg ?? 0) : P.reps}
+      rir={pad.f === "reps" && P.kind !== "w" ? P.rir : undefined} setRir={(r) => S.pastSet(id, pad.x, pad.s, { rir: r })} drop={() => { const { x, s: n } = pad; setPad(null); S.pastSet(id, x, n, null); }}
+      done={(v) => { if (pad.f === "kg") { if (v > 0 || pe.load === "body") S.pastSet(id, pad.x, pad.s, { kg: S.toKg(v) }); } else if (v >= 1) S.pastSet(id, pad.x, pad.s, { reps: Math.round(v) }); setPad(null); }} />}</Sheet>
+    <Sheet open={bin} close={() => setBin(false)}><Btn className="cta" label="이 기록 삭제" onClick={() => { S.removeSession(id); toast("삭제됨"); }}><Icon n="trash" s={24} />{S.dateOf(s.start).slice(5)} 삭제</Btn></Sheet>
+  </main>;
+}
+const Foot = ({ s }: { s: Session }) => { const [ok, share] = useCard(s); return <nav className="dock slim"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Ico n="share" label="이미지 공유" s={26} disabled={!ok} onClick={share} /></nav>; };
+
+/** 달력: 운동한 날은 찬 동그라미. 누르면 그날 기록 */
+function Month({ ss, one }: { ss: Session[]; one: (s: Session) => void }) {
+  const unit = use((q) => q.settings.unit), [m, setM] = useState(() => { const d = new Date(ss[0]?.start ?? Date.now()); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }), [day, setDay] = useState<number | null>(null), d0 = new Date(m), y = d0.getFullYear(), mo = d0.getMonth(), lead = (d0.getDay() + 6) % 7, len = new Date(y, mo + 1, 0).getDate(), now = new Date();
+  const inM = ss.filter((s) => { const d = new Date(s.start); return d.getFullYear() === y && d.getMonth() === mo; }), by: Record<number, Session[]> = {}; for (const s of inM) (by[new Date(s.start).getDate()] ??= []).push(s);
+  const go = (k: number) => { setDay(null); setM(new Date(y, mo + k, 1).getTime()); }, last = y > now.getFullYear() || (y === now.getFullYear() && mo >= now.getMonth()), list = day && by[day] ? by[day] : inM;
+  return <><div className="cal"><header><Ico n="back" label="지난달" onClick={() => go(-1)} /><b>{y}.{mo + 1}</b><Ico n="next" label="다음 달" disabled={last} onClick={() => go(1)} /></header>
+    <div className="grid7">{[..."월화수목금토일"].map((w) => <i key={w}>{w}</i>)}{Array.from({ length: lead }, (_, i) => <s key={"_" + i} />)}{Array.from({ length: len }, (_, i) => i + 1).map((n) => <button type="button" key={n} disabled={!by[n]} aria-label={`${mo + 1}월 ${n}일${by[n] ? " " + by[n].map((s) => s.name).join(", ") : ""}`} className={`${by[n] ? "on" : ""} ${n === now.getDate() && mo === now.getMonth() && y === now.getFullYear() ? "today" : ""} ${day && day !== n ? "off" : ""}`} onClick={() => (by[n].length === 1 ? one(by[n][0]) : setDay(day === n ? null : n))}>{n}</button>)}</div></div>
+    {list.map((s) => <Btn key={s.id} className="sess" onClick={() => one(s)}><time>{S.dateOf(s.start).slice(5)}</time><b>{s.name}</b><output>{big(S.volume(s))}<small>{unit}</small></output></Btn>)}</>;
 }
 
 // ── 기록: 그래프, 부위, 날짜. 한 번에 하나 ─────────────────
@@ -137,8 +180,8 @@ function Log({ back, one }: { back: () => void; one: (s: Session) => void }) {
     {tab === "chart" ? <div className="body one"><div className="picks"><Btn label="전체" className={ex ? "" : "on"} onClick={() => setEx(null)}><span className="thumb" style={{ width: 64, height: 64 }}><Icon n="all" s={32} /></span></Btn>{ids.map((id) => <Btn key={id} label={exName(id)} className={id === ex ? "on" : ""} onClick={() => setEx(id)}><Thumb e={find(id)} size={64} /></Btn>)}</div>
       {e && <h1>{e.name}</h1>}<Trend key={ex ?? "all"} sessions={st.sessions} ex={ex ?? undefined} metrics={ex ? ["one", "max", "kg", "reps"] : ["kg", "sets", "min"]} />{e && <div className="goals">{goal("t")}{goal("m")}</div>}</div>
       : tab === "body" ? <div className="body one"><div className="week"><header><Ico n="back" label="지난주" onClick={() => setW(w + 1)} /><b>{S.dateOf(ws).slice(5, -2)} – {S.dateOf(ws + 6.5 * DAY).slice(5, -2)}</b><Ico n="next" label="다음 주" disabled={!w} onClick={() => setW(w - 1)} /></header>{Object.entries(PARTS).map(([p, n]) => <div className={`part ${h[p] ? "" : "zero"}`} key={p}><span>{n}</span><i><u style={{ transform: `scaleX(${Math.min(1, (h[p] ?? 0) / 20)})` }} /></i><output>{h[p] ?? 0}</output></div>)}</div></div>
-        : <div className="body">{ss.slice(0, 300).map((s) => <Btn key={s.id} className="sess" onClick={() => one(s)}><time>{S.dateOf(s.start).slice(5)}</time><b>{s.name}</b><output>{big(S.volume(s))}<small>{st.settings.unit}</small></output></Btn>)}{!ss.length && <Btn className="void" label="글에서 불러오기" onClick={() => setPaste(true)}><Icon n="paste" s={90} w={1} /></Btn>}</div>}
-    <nav className="dock tabs">{([["chart", "chart", "그래프"], ["body", "all", "부위별 세트"], ["list", "list", "운동한 날"]] as const).map(([k, n, l]) => <Ico key={k} n={n} label={l} s={28} on={tab === k} onClick={() => setTab(k)} />)}</nav>
+        : <div className="body">{ss.length > 0 && <Month ss={ss} one={one} />}{!ss.length && <Btn className="void" label="글에서 불러오기" onClick={() => setPaste(true)}><Icon n="paste" s={90} w={1} /></Btn>}</div>}
+    <nav className="dock tabs">{([["chart", "chart", "그래프"], ["body", "all", "부위별 세트"], ["list", "cal", "날짜별 기록"]] as const).map(([k, n, l]) => <Ico key={k} n={n} label={l} s={28} on={tab === k} onClick={() => setTab(k)} />)}</nav>
     <Sheet open={paste} close={() => setPaste(false)} tall><Paste close={() => setPaste(false)} /></Sheet>
   </main>;
 }
@@ -204,7 +247,7 @@ function Settings({ open, close }: { open: boolean; close: () => void }) {
 // ── 뼈대 ────────────────────────────
 export default function App() {
   const theme = use((s) => s.settings.theme), active = use((s) => !!s.active);
-  const [page, setPage] = useState<"home" | "work" | "log" | "edit">("home"), [at, setAt] = useState(() => S.get().active?.day || S.today(S.get()).id), [ready, setReady] = useState<Day | null>(null), [focus, setFocus] = useState<Focus | null>(null), [lib, setLib] = useState<((e: Exercise) => void) | null>(null), [conf, setConf] = useState(false), [fin, setFin] = useState<{ s: Session; fresh: boolean } | null>(null), [wipe, setWipe] = useState<{ t: string; k: number } | null>(null);
+  const [page, setPage] = useState<"home" | "work" | "log" | "edit">("home"), [at, setAt] = useState(() => S.get().active?.day || S.today(S.get()).id), [ready, setReady] = useState<Day | null>(null), [focus, setFocus] = useState<Focus | null>(null), [lib, setLib] = useState<((e: Exercise) => void) | null>(null), [conf, setConf] = useState(false), [fin, setFin] = useState<{ s: Session; fresh: boolean; open?: boolean } | null>(null), [wipe, setWipe] = useState<{ t: string; k: number } | null>(null);
   useEffect(() => { document.documentElement.dataset.theme = theme; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "white" ? "#ffffff" : "#000000"); }, [theme]);
   useEffect(() => { navigator.storage?.persist?.().catch(() => {}); }, []);
   // 헬스장에서 인터넷이 끊겨도 보이게 내 루틴의 동작을 미리 받아 둔다
@@ -220,7 +263,7 @@ export default function App() {
       : page === "log" ? <Log back={() => setPage("home")} one={(s) => setFin({ s, fresh: false })} />
         : page === "edit" ? <Edit id={at} back={() => { if (!S.get().routine.find((d) => d.id === at)?.items.length) setAt(S.today(S.get()).id); setPage("home"); }} view={setFocus} add={() => adding((e) => S.editRoutine(at, (l) => [...l, newItem(e)]))} />
           : <Home at={at} setAt={setAt} edit={(id) => { setAt(id); setPage("edit"); }} start={start} log={() => setPage("log")} gear={() => setConf(true)} />}
-    {fin && <Done s={fin.s} fresh={fin.fresh} close={() => setFin(null)} />}
+    {fin?.fresh ? <Done s={fin.s} close={() => setFin(null)} edit={() => setFin({ ...fin, fresh: false, open: true })} /> : fin && <Record key={fin.s.id} id={fin.s.id} open={fin.open} close={() => setFin(null)} pick={adding} />}
     {focus && <Viewer key={focus.id + (focus.uid ?? "")} f={focus} close={() => setFocus(null)} />}
     <Ready day={ready} close={() => setReady(null)} go={(c, sore) => { const d = ready!; setReady(null); cut(d.name, () => { S.begin(d, c, sore); setPage("work"); }); }} />
     <Library open={!!lib} close={() => setLib(null)} pick={pick} /><Settings open={conf} close={() => setConf(false)} />

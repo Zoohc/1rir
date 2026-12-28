@@ -19,7 +19,7 @@ export const e1rm = (kg: number, reps: number, rir: number) => kg * (1 + (reps +
 export const repsAt = (one: number, kg: number, rir: number) => (one / kg - 1) * 30 - rir;
 export const round = (kg: number, step: number, dir: "near" | "down" = "near") => Math.max(0, (dir === "down" ? Math.floor(kg / step + 1e-6) : Math.round(kg / step)) * step);
 
-export const range = (e: Exercise, k: Kind): [number, number] => (k === "w" ? [5, 6] : e.kind === "compound" ? (k === "t" ? [4, 7] : [8, 12]) : k === "t" ? [8, 10] : [10, 15]);
+export const range = (e: Exercise, k: Kind): [number, number] => (k === "w" ? [5, 6] : e.kind === "compound" ? (k === "t" ? [5, 7] : [8, 10]) : k === "t" ? [8, 10] : [10, 15]);
 export const RIR: Record<Kind, number> = { w: 5, t: 1, m: 1 };
 
 export const learning = (sessions: Session[], now = Date.now()) => {
@@ -102,10 +102,12 @@ export function plan(e: Exercise, item: Item, sessions: Session[], o: { coaching
   const top = fix(T.kg), main = fix(M.kg);
   const sets: SetLog[] = [];
   const add = (kind: Kind, kg: number | null, reps: number, r: number) => { const [lo, hi] = range(e, kind); sets.push({ kind, kg, reps: null, rir: r, done: false, lo, hi, hint: { kg, reps } }); };
+  // 채널 기준: 고립은 0~1 RIR. 마지막 본세트는 실패까지. 무릎에 부담이 큰 맨몸 운동은 뺀다
+  const last0 = e.kind === "iso" && e.load !== "body" && rir === 1 && !o.sore;
   const ref = top ?? main;
   for (let i = 0; i < w; i++) { const f = w === 1 ? 0.6 : [0.5, 0.75, 0.85][Math.min(i, 2)]; add("w", ref === null ? null : round(ref * f, e.step, "near"), i === 0 ? 6 : 5, i === 0 ? 6 : 5); }
   for (let i = 0; i < t; i++) add("t", top, T.reps, rir);
-  for (let i = 0; i < m; i++) add("m", main, M.reps, failLast && i === m - 1 ? 0 : rir);
+  for (let i = 0; i < m; i++) add("m", main, M.reps, (failLast || last0) && i === m - 1 ? 0 : rir);
   return { uid: item.uid, ex: e.id, sets, call };
 }
 

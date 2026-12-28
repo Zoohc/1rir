@@ -17,7 +17,7 @@ r = n("t", [ses(3, [["t", 80, 7]])]); assert.equal(r.kg, 85); console.log("탑 7
 for (let kg = 5; kg <= 200; kg += 5) for (let reps = 1; reps <= 20; reps++) for (const k of ["t", "m"] as const) { const q = n(k, [ses(3, [[k, kg, reps]])]); assert.ok(q.kg! >= 0 && q.kg! <= Math.max(kg + 5, kg * 1.1) + 1e-6, `${kg}x${reps}`); }
 const item = ROUTINE()[0].items[0];
 let p = plan(e, item, [ses(9, [["t", 80, 7], ["m", 60, 12]])], { coaching: true, cond: 3, sore: false, deload: false }); console.log(p.sets.map((s) => `${s.kind}${s.kg}x${s.hint!.reps}@${s.rir}`).join(" "));
-assert.deepEqual(p.sets.map((s) => s.kind).join(""), "wwtmm");
+assert.deepEqual(p.sets.map((s) => s.kind).join(""), "wtmm");
 p = plan(e, item, [ses(9, [["t", 80, 7], ["m", 60, 12]])], { coaching: true, cond: 1, sore: true, deload: false }); assert.equal(p.sets.filter((s) => s.kind === "m").length, 1); assert.equal(p.call!.dir, "deload");
 const flat = [20, 16, 12, 8, 4].map((d) => ses(d, [["m", 60, 9]])); assert.ok(stalled(past(flat, "machine_press")));
 p = plan(e, item, flat, { coaching: true, cond: 3, sore: false, deload: false }); assert.equal(p.sets.at(-1)!.rir, 0, "정체면 마지막 세트를 실패까지");
@@ -50,6 +50,16 @@ set((s) => ({ settings: { ...s.settings, unit: "kg" }, sessions: [A, B] }));
 for (const sp of ["day", "week", "month", "year"] as const) { const q = series(get().sessions, sp, "kg"); assert.ok(Math.abs(q.b.reduce((a, x) => a + x.v, 0) - volume(A) - volume(B)) < 1e-6, sp); }
 console.log("통과");
 { const { begin, setKg, get, today } = await import("../src/store"); begin(today(get()), 3, []); const { set } = await import("../src/store");
-  set((s) => ({ active: { ...s.active!, ex: s.active!.ex.map((x, i) => (i ? x : { ...x, sets: x.sets.map((q, n) => ({ ...q, kg: [45, 65, 85, 70, 70][n] })) })) } }));
-  setKg(0, 0, 45); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 65, 85, 70, 70], "웜업 무게를 덮어쓰지 않음");
-  setKg(0, 3, 75); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 65, 85, 75, 75], "본세트는 이어짐"); console.log("이어쓰기 통과"); }
+  set((s) => ({ active: { ...s.active!, ex: s.active!.ex.map((x, i) => (i ? x : { ...x, sets: x.sets.map((q, n) => ({ ...q, kg: [45, 85, 70, 70][n] })) })) } }));
+  setKg(0, 0, 45); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 85, 70, 70], "웜업 무게를 덮어쓰지 않음");
+  setKg(0, 2, 75); assert.deepEqual(get().active!.ex[0].sets.map((q) => q.kg), [45, 85, 75, 75], "본세트는 이어짐"); console.log("이어쓰기 통과"); }
+
+// 채널 기준 세트와 지난 기록 고치기
+{ const S = await import("../src/store"); const { plan, range } = await import("../src/coach"); const { LIBRARY, ROUTINE, newItem } = await import("../src/data");
+  const e = (id: string) => LIBRARY.find((x) => x.id === id)!, o = { coaching: true, cond: 3, sore: false, deload: false }, rirs = (id: string, q = o) => plan(e(id), newItem(e(id)), [], q).sets.filter((z) => z.kind !== "w").map((z) => z.rir);
+  assert.deepEqual([range(e("bench_press"), "t"), range(e("bench_press"), "m")], [[5, 7], [8, 10]]); assert.deepEqual(rirs("cable_lateral"), [1, 1, 0]); assert.deepEqual(rirs("bench_press"), [1, 1, 1]); assert.deepEqual(rirs("sissy_squat"), [1, 1, 1]); assert.deepEqual(rirs("cable_lateral", { ...o, deload: true }).includes(0), false);
+  const w: Record<string, number> = {}; for (const d of ROUTINE()) for (const i of d.items) for (const [p, k] of Object.entries(S.parts(e(i.ex)))) if (k >= 0.75) w[p] = (w[p] ?? 0) + i.t + i.m; console.log("주당 직접 세트", w);
+  S.set(() => ({ sessions: [A, B] })); const g = () => S.get().sessions.find((s) => s.id === "A")!, v = volume(g());
+  S.pastSet("A", 0, 1, { kg: 90 }); assert.equal(volume(g()), v + 7.5 * 7); S.pastAdd("A", 0, "m"); assert.equal(g().ex[0].sets.length, 4); S.pastSet("A", 0, 3, null); assert.equal(g().ex[0].sets.length, 3);
+  S.pastEx("A", e("bench_press"), 0); assert.equal(g().ex[0].ex, "bench_press"); const t = g().start - 864e5, len = g().end! - g().start; S.pastWhen("A", t); assert.equal(g().end! - g().start, len); S.pastMin("A", 45); assert.equal(g().end! - g().start, 45 * 6e4);
+  S.removeSession("A"); assert.equal(S.get().sessions.length, 1); console.log("기록 수정 통과"); }

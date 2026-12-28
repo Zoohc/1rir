@@ -119,13 +119,15 @@ export interface Item { uid: string; ex: string; w: number; t: number; m: number
 export interface Day { id: string; name: string; dow: number; items: Item[] }
 const it = (ex: string, w: number, t: number, m: number): Item => ({ uid: ex + "_" + Math.random().toString(36).slice(2, 8), ex, w, t, m });
 
+/** 세트 근거: 채널 "30분만에 끝낸다" 영상. 프레스·로우 웜업 1, 첫 세트 5~7회 고중량, 다음 8~10회 중간중량, 사레는 웜업 없이, RDL 은 2세트.
+ *  스쿼트·RDL 의 웜업 2 와 종아리·사두 고립은 영상에 없어 따로 정한 것 */
 /** 급진적 과부하 채널이 공개한 주 4회 상체·하체 루틴 + 레그 익스텐션 자리의 사두 고립, 종아리 */
 export const ROUTINE = (): Day[] => [
-  { id: "ua", name: "상체 A", dow: 1, items: [it("machine_press", 2, 1, 2), it("incline_db_fly", 0, 1, 2), it("one_arm_pulldown", 1, 1, 2), it("tbar_row", 1, 1, 2), it("smith_ohp", 2, 1, 1), it("cable_lateral", 0, 1, 2), it("incline_curl", 0, 1, 2), it("overhead_cable_ext", 0, 1, 2)] },
-  { id: "la", name: "하체 A", dow: 2, items: [it("smith_squat", 2, 1, 2), it("rdl", 2, 1, 2), it("reverse_nordic", 1, 1, 2), it("lying_curl", 0, 1, 2), it("standing_calf", 0, 1, 2)] },
-  { id: "ub", name: "상체 B", dow: 4, items: [it("machine_press", 2, 1, 2), it("incline_db_fly", 0, 1, 2), it("neutral_pulldown", 1, 1, 2), it("reverse_pec_deck", 0, 1, 2), it("db_lateral", 0, 1, 2), it("preacher_curl", 0, 1, 2), it("overhead_db_ext", 0, 1, 2)] },
+  { id: "ua", name: "상체 A", dow: 1, items: [it("machine_press", 1, 1, 2), it("incline_db_fly", 0, 1, 2), it("one_arm_pulldown", 1, 1, 2), it("tbar_row", 1, 1, 2), it("smith_ohp", 1, 1, 1), it("cable_lateral", 0, 1, 2), it("incline_curl", 0, 1, 2), it("overhead_cable_ext", 0, 1, 2)] },
+  { id: "la", name: "하체 A", dow: 2, items: [it("smith_squat", 2, 1, 2), it("rdl", 2, 1, 1), it("reverse_nordic", 1, 1, 2), it("lying_curl", 0, 1, 2), it("standing_calf", 0, 1, 2)] },
+  { id: "ub", name: "상체 B", dow: 4, items: [it("machine_press", 1, 1, 2), it("incline_db_fly", 0, 1, 2), it("neutral_pulldown", 1, 1, 2), it("reverse_pec_deck", 0, 1, 2), it("db_lateral", 0, 1, 2), it("preacher_curl", 0, 1, 2), it("overhead_db_ext", 0, 1, 2)] },
   { id: "lb", name: "하체 B", dow: 5, items: [it("hack_squat", 2, 1, 2), it("split_squat", 1, 1, 2), it("sissy_squat", 1, 1, 2), it("seated_curl", 0, 1, 2), it("seated_calf", 0, 1, 2)] },
 ];
-export const newItem = (e: Exercise): Item => (e.kind === "compound" ? it(e.id, 2, 1, 2) : it(e.id, 0, 1, 2));
+export const newItem = (e: Exercise): Item => (e.kind === "compound" ? it(e.id, ["quads", "hamstrings", "glutes"].includes(e.main) && e.load !== "body" ? 2 : 1, 1, 2) : it(e.id, 0, 1, 2));
 /** 계획 없이 그날 고르는 날 */
 export const FREE: Day = { id: "free", name: "자유운동", dow: -1, items: [] };

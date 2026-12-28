@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from "react";
 import { FREE, LIBRARY, LOADS, PART_OF, PARTS, ROUTINE, newItem, type Day, type Exercise, type Item } from "./data";
-import { activeMs, e1rm, learning, needDeload, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
+import { activeMs, e1rm, learning, needDeload, past, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
 
 export interface Settings { theme: "black" | "white"; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string }
-export interface State { v: 1; routine: Day[]; custom: Exercise[]; sessions: Session[]; active: Session | null; ban: string[]; settings: Settings; deload: boolean; seen: string[] }
+export interface State { v: 1; routine: Day[]; custom: Exercise[]; sessions: Session[]; active: Session | null; ban: string[]; settings: Settings; deload: boolean; seen: string[]; /** 기본 세트 구성의 판 */ sets?: number }
 const KEY = "1rir";
-const fresh = (): State => ({ v: 1, routine: ROUTINE(), custom: [], sessions: [], active: null, ban: ["leg_extension"], deload: false, seen: [], settings: { theme: "black", unit: "kg", rest: { w: 60, t: 120, m: 90 }, sound: true, remind: { hour: 19, min: 0 }, nick: "" } });
+const fresh = (): State => ({ v: 1, sets: 2, routine: ROUTINE(), custom: [], sessions: [], active: null, ban: ["leg_extension"], deload: false, seen: [], settings: { theme: "black", unit: "kg", rest: { w: 60, t: 120, m: 90 }, sound: true, remind: { hour: 19, min: 0 }, nick: "" } });
+/** 손대지 않은 옛 기본 세트만 새 기준으로 */
+const upgrade = (s: State): State => {
+  if (s.sets === 2) return s;
+  const old: Record<string, [string, Partial<Item>]> = { machine_press: ["2,1,2", { w: 1 }], smith_ohp: ["2,1,1", { w: 1 }], rdl: ["2,1,2", { m: 1 }] };
+  return { ...s, sets: 2, routine: s.routine.map((d) => ({ ...d, items: d.items.map((i) => { const o = old[i.ex]; return o && `${i.w},${i.t},${i.m}` === o[0] ? { ...i, ...o[1] } : i; }) })) };
+};
 const load = (): State => {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); const f = fresh(); return { ...f, ...s, settings: { ...f.settings, ...s.settings } }; } } catch { /* 저장소를 못 쓰는 환경 */ }
+  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); const f = fresh(); return upgrade({ ...f, ...s, sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
   return fresh();
 };
 let state = load();
@@ -115,6 +121,19 @@ export function finish(): Session | null {
   return s;
 }
 export const editRoutine = (day: string, f: (i: Item[]) => Item[]) => set((s) => ({ routine: s.routine.map((d) => (d.id === day ? { ...d, items: f(d.items) } : d)) }));
+// 지난 기록 고치기
+export const editSession = (id: string, f: (s: Session) => Session) => set((st) => ({ sessions: st.sessions.map((s) => (s.id === id ? f(s) : s)) }));
+export const removeSession = (id: string) => set((st) => ({ sessions: st.sessions.filter((s) => s.id !== id) }));
+export const pastSet = (id: string, x: number, i: number, p: Partial<SetLog> | null) => editSession(id, (s) => ({ ...s, ex: s.ex.map((q, k) => (k !== x ? q : { ...q, sets: p ? q.sets.map((z, n) => (n === i ? { ...z, ...p } : z)) : q.sets.filter((_, n) => n !== i) })).filter((q) => q.sets.length) }));
+export const pastAdd = (id: string, x: number, kind: Kind) => editSession(id, (s) => ({ ...s, ex: s.ex.map((q, k) => {
+  if (k !== x) return q;
+  const e = find(q.ex)!, like = q.sets.findLast((z) => z.kind === kind) ?? q.sets.at(-1), [lo, hi] = range(e, kind), order = { w: 0, t: 1, m: 2 }, at = q.sets.findIndex((z) => order[z.kind] > order[kind]), sets = [...q.sets];
+  sets.splice(at < 0 ? sets.length : at, 0, { kind, kg: like?.kg ?? 0, reps: like?.reps ?? lo, rir: RIR[kind], done: true, lo, hi }); return { ...q, sets };
+}) }));
+/** 기록에 종목을 더하거나(x 없음) 다른 종목으로 바꾼다 */
+export const pastEx = (id: string, e: Exercise, x?: number) => editSession(id, (s) => ({ ...s, ex: x === undefined ? [...s.ex, { uid: e.id + "_" + uid(), ex: e.id, sets: [{ kind: "m", kg: past(state.sessions, e.id).at(-1)?.x.sets.findLast((z) => z.kind === "m")?.kg ?? 0, reps: range(e, "m")[0], rir: 1, done: true, lo: range(e, "m")[0], hi: range(e, "m")[1] }] }] : s.ex.map((q, k) => (k === x ? { ...q, ex: e.id, call: undefined } : q)) }));
+export const pastWhen = (id: string, start: number) => editSession(id, (s) => ({ ...s, start, end: start + ((s.end ?? s.start) - s.start) }));
+export const pastMin = (id: string, min: number) => editSession(id, (s) => ({ ...s, idle: undefined, end: s.start + min * 6e4 }));
 export function newDay(): string { const id = "d_" + uid(); set((s) => ({ routine: [...s.routine, { id, name: `루틴 ${s.routine.length + 1}`, dow: -1, items: [] }] })); return id; }
 export const editDay = (id: string, p: Partial<Day>) => set((s) => ({ routine: s.routine.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
 export const removeDay = (id: string) => set((s) => ({ routine: s.routine.filter((d) => d.id !== id) }));
