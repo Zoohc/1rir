@@ -21,6 +21,6 @@ with sync_playwright() as p:
     J="JSON.parse(localStorage['1rir']||'null')?.routine"
     g.tap("[aria-label='루틴 수정']"); g.wait_for_timeout(500); [g.locator(".cut").first.tap() for _ in range(3)]; g.wait_for_timeout(300); ok("세 개 뺌",g.locator(".item").count()==2)
     g.tap("[aria-label='초기화']"); g.wait_for_timeout(500); g.screenshot(path="/tmp/s4.png"); g.locator(".undo .cta").first.tap(); g.wait_for_timeout(500); ok("이 날 초기화",g.locator(".item").count()==5)
-    ok("루틴 지우기 없음",g.locator("[aria-label='루틴 지우기']").count()==0); g.evaluate("()=>{const s=JSON.parse(localStorage['1rir']);s.routine=s.routine.filter(d=>d.id!=='la');s.routine[0].items.pop();localStorage['1rir']=JSON.stringify(s)}"); g.reload(); g.wait_for_timeout(2500); ok("지워진 기본 루틴이 되살아남",g.locator(".day").count()==5 and g.locator(".day b").nth(1).text_content()=="하체 A")
+    ok("루틴 지우기 없음",g.locator("[aria-label='루틴 지우기']").count()==0); g.evaluate("()=>{const s=JSON.parse(localStorage['1rir']);s.routine=s.routine.filter(d=>d.id!=='la');s.routine[0].items.pop();localStorage['1rir']=JSON.stringify(s)}"); g.reload(); g.wait_for_timeout(2000); g.get_by_text("새로 시작").tap(); g.wait_for_timeout(500); ok("지워진 기본 루틴이 되살아남",g.locator(".day").count()==5 and g.locator(".day b").nth(1).text_content()=="하체 A")
     g.tap("[aria-label='루틴 수정']"); g.wait_for_timeout(400); g.tap("[aria-label='초기화']"); g.wait_for_timeout(500); g.locator(".undo .cta").nth(1).tap(); g.wait_for_timeout(900); ok("전체 초기화",g.locator(".day").count()==5); g.screenshot(path="/tmp/s5.png")
     b.close()
