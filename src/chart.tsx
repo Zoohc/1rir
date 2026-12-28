@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { useMemo, useState } from "react";
 import { series, show, use, type Metric, type Span } from "./store";
 import type { Session } from "./coach";
@@ -25,7 +26,7 @@ export function Trend({ sessions, ex, metrics }: { sessions: Session[]; ex?: str
         <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} className="axis" />
         {avg > 0 && <line x1="0" x2={W} y1={y(avg)} y2={y(avg)} className="avg" />}
         {line ? <><path d={pts.map(([p, i], k) => `${k ? "L" : "M"}${x(i)} ${y(p.v)}`).join("")} className="ln" />{pts.map(([p, i]) => <circle key={i} cx={x(i)} cy={y(p.v)} r={i === sel ? 6 : 4} className={i === sel ? "dot on" : "dot"} />)}</>
-          : pts.map(([p, i]) => { const t = Math.min(y(p.v), base - 3), r = Math.min(4, (base - t) / 2); return <path key={i} className={i === sel ? "col on" : "col"} d={`M${x(i) - bw / 2} ${base}V${t + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${base}z`} />; })}
+          : pts.map(([p, i]) => { const t = Math.min(y(p.v), base - 3), r = Math.min(4, (base - t) / 2); return <path key={i} style={{ "--i": i } as React.CSSProperties} className={i === sel ? "col on" : "col"} d={`M${x(i) - bw / 2} ${base}V${t + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${base}z`} />; })}
         {b.map((p, i) => <g key={p.at}>{((span !== "day" && span !== "week") || (b.length - 1 - i) % 2 === 0) && <text x={x(i)} y={H - 4} className={i === sel ? "on" : ""}>{p.label}</text>}<rect x={cw * i} y="0" width={cw} height={H} fill="transparent" onPointerDown={() => setPick(i)} onPointerEnter={(e) => e.pointerType === "mouse" && setPick(i)}><title>{`${p.full} ${fmt(p.v, m)}${u}`}</title></rect></g>)}
       </svg>
     </div>

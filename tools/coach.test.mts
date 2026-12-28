@@ -63,3 +63,14 @@ console.log("통과");
   S.pastSet("A", 0, 1, { kg: 90 }); assert.equal(volume(g()), v + 7.5 * 7); S.pastAdd("A", 0, "m"); assert.equal(g().ex[0].sets.length, 4); S.pastSet("A", 0, 3, null); assert.equal(g().ex[0].sets.length, 3);
   S.pastEx("A", e("bench_press"), 0); assert.equal(g().ex[0].ex, "bench_press"); const t = g().start - 864e5, len = g().end! - g().start; S.pastWhen("A", t); assert.equal(g().end! - g().start, len); S.pastMin("A", 45); assert.equal(g().end! - g().start, 45 * 6e4);
   S.removeSession("A"); assert.equal(S.get().sessions.length, 1); console.log("기록 수정 통과"); }
+
+// 옛 기록: 읽기, 시작 무게, 탑세트에 맞춰 본세트 고치기, 합치기
+{ const S = await import("../src/store"); const { startOf } = await import("../src/base"); const { LIBRARY } = await import("../src/data"); const e = (id: string) => LIBRARY.find((x) => x.id === id)!;
+  S.set(() => ({ sessions: [], custom: [], active: null, gone: [] })); const d = new Date(Date.now() - 5 * 864e5), day = `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+  const i = S.readAny([{ name: `${day} (화).md`, text: "벤치 40~45kg 6회 1세트\n3회 4세트\n\n레그프레스 20kg 원판 8개 8회 3세트\n9회 1세트\n러닝 강도 8 3분\n덤벨프레스 왼오 각 17.5kg 9회 3세트 (1세트는 10회)\n푸쉬업 37개" }, { name: "a.md", text: `[운동 - Day1] ${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일\n45분\n\n스쿼트\n60kg x 5회\n80kg x 5회\n80kg x 5회\n\n풀업 (턱걸이)\n10회\n\n처음 보는 운동\n10kg x 5회\n\n총 볼륨: 1kg\n#짐워크` }, { name: "2026 2월 수입 지출.md", text: "커피 3회" }]);
+  assert.equal(i.sessions.length, 2); const m = i.sessions[0], g = (id: string, s = m) => s.ex.find((x) => x.ex === id)!.sets.map((q) => `${q.kg}x${q.reps}`).join(" ");
+  assert.equal(g("bench_press"), "45x6 45x3 45x3 45x3 45x3"); assert.equal(g("leg_press"), "160x8 160x8 160x8 160x9"); assert.equal(g("db_bench"), "17.5x9 17.5x9 17.5x10"); assert.equal(g("push_up"), "0x37"); assert.deepEqual(i.sessions[1].ex[0].sets.map((q) => q.kind), ["w", "t", "m"]); assert.equal(i.made[0].name, "처음 보는 운동");
+  S.merge(i); assert.equal(startOf(e("bench_press"), S.get().sessions)!.how, "same"); assert.equal(startOf(e("smith_bench"), S.get().sessions)!.how, "near"); assert.equal(startOf(e("wrist_curl"), S.get().sessions), null); assert.ok(startOf(e("bench_press"), S.get().sessions)!.one < 45 * 1.4);
+  assert.equal(S.readAny([{ name: "x.md", text: S.allText() }]).sessions.length, 0, "글로 되돌려도 겹치지 않음");
+  S.begin({ id: "t", name: "t", dow: 0, items: [{ uid: "u", ex: "bench_press", w: 1, t: 1, m: 2 }] }, 3, []); S.setKg(0, 1, 90); S.guessMain(0, 90, 7, 1); assert.deepEqual(S.get().active!.ex[0].sets.slice(2).map((q) => q.kg), [85, 85]);
+  S.set(() => ({ active: null })); const all = JSON.parse(JSON.stringify(S.get())), id = all.sessions[0].id; S.removeSession(id); assert.equal(S.absorb(all), 0, "지운 기록은 되살아나지 않음"); assert.equal(S.get().sessions.length, 1); console.log("가져오기 통과"); }

@@ -24,3 +24,7 @@ npm run build    # dist/ → gh-pages 브랜치로 배포
 운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `motion/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
 
 유튜브 채널 '급진적 과부하'와 관계없는 개인용 앱입니다.
+
+## 저장
+
+서버가 없습니다. `src/disk.ts` 가 localStorage 와 IndexedDB 에 저장하고, 맥 크롬에서 폴더를 고르면 `1RIR.json`, `기록/*.md`, `백업/*.json` 으로 자동 저장합니다. `src/legacy.ts` 는 짐워크 공유 글과 손메모를 읽고, `npx tsx tools/analyze.mts 기록.zip` 은 그 기록을 분석합니다. 개인 기록은 저장소에 넣지 않습니다.

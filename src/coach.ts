@@ -1,15 +1,18 @@
 // 코치. 첫 7일은 배우기만 하고, 그 뒤부터 매 세트의 중량을 제안한다.
 // 순서는 강도 → 중량 → 볼륨. 볼륨(세트 수)은 마지막 수단.
 import type { Exercise, Item } from "./data";
+import { startOf } from "./base";
 
 export type Kind = "w" | "t" | "m";
 export type Feel = "light" | "good" | "heavy" | "pain";
 export interface SetLog { kind: Kind; kg: number | null; reps: number | null; rir: number; done: boolean; lo: number; hi: number; hint?: { kg: number | null; reps: number } }
 export interface Call { dir: "up" | "hold" | "down" | "deload" | "learn"; from: number; to: number; why: string }
-export interface SessionEx { uid: string; ex: string; sets: SetLog[]; feel?: Feel; call?: Call }
+export interface SessionEx { uid: string; ex: string; sets: SetLog[]; feel?: Feel; call?: Call; /** 옛 기록에서 어림한 시작 무게 */ est?: "same" | "near" }
 export interface Session { id: string; day: string; name: string; start: number; end?: number; cond: number; sore: string[]; ex: SessionEx[];
   /** 멈춰 있던 시간(ms) 합 */ idle?: number; /** 지금 멈춤: 멈춘 시각 */ paused?: number; rest?: { end: number; len: number };
+  /** 다른 곳에서 가져온 참고 기록 */ ref?: boolean; /** 고친 시각 */ mod?: number;
   /** 끝낼 때의 계획: 종목, 세트, 횟수. 달성률 고리의 분모 */ goal?: { ex: number; sets: number; reps: number } }
+/** 저장용: 고친 시각 */
 /** 실제로 운동한 ms */
 export const activeMs = (s: Session, now = Date.now()) => Math.max(0, (s.end ?? s.paused ?? now) - s.start - (s.idle ?? 0));
 
@@ -23,14 +26,16 @@ export const range = (e: Exercise, k: Kind): [number, number] => (k === "w" ? [5
 export const RIR: Record<Kind, number> = { w: 5, t: 1, m: 1 };
 
 export const learning = (sessions: Session[], now = Date.now()) => {
+  if (sessions.some((s) => s.ref)) return 1; // 가져온 기록이 있으면 배우는 기간이 필요 없다
   const first = Math.min(...sessions.filter((s) => s.end).map((s) => s.start));
   if (!isFinite(first)) return 0;
   return Math.min(1, (now - first) / (LEARN_DAYS * DAY));
 };
 
 export interface Past { at: number; s: Session; x: SessionEx }
-export const past = (sessions: Session[], ex: string): Past[] =>
-  sessions.filter((s) => s.end).flatMap((s) => s.ex.filter((x) => x.ex === ex && x.sets.some((q) => q.done && q.kind !== "w")).map((x) => ({ at: s.start, s, x }))).sort((a, b) => a.at - b.at);
+/** 이 앱에서 한 기록만. all 이면 가져온 기록까지 */
+export const past = (sessions: Session[], ex: string, all = false): Past[] =>
+  sessions.filter((s) => s.end && (all || !s.ref)).flatMap((s) => s.ex.filter((x) => x.ex === ex && x.sets.some((q) => q.done && q.kind !== "w")).map((x) => ({ at: s.start, s, x }))).sort((a, b) => a.at - b.at);
 
 const hard = (x: SessionEx, k?: Kind) => x.sets.filter((q) => q.done && q.kg !== null && q.reps !== null && q.kind !== "w" && (!k || q.kind === k)) as (SetLog & { kg: number; reps: number })[];
 export const best = (x: SessionEx) => Math.max(0, ...hard(x).map((q) => e1rm(q.kg, q.reps, q.rir)));
@@ -50,6 +55,8 @@ export function next(e: Exercise, k: "t" | "m", hist: Past[], coaching: boolean)
   set = set.filter((q) => q.kg === kg);
   const reps = Math.min(...set.map((q) => q.reps));
   const first = set[0];
+  // 1 RIR 이었다면 다음 세트는 줄어야 한다. 같은 무게로 끝까지 줄지 않았으면 더 남긴 것으로 본다
+  const flat = k === "m" && set.length > 1 && set.at(-1)!.reps >= first.reps && set.at(-1)!.rir >= 1 ? 1 : 0;
   if (kg === 0 && e.load === "body") { // 맨몸: 횟수 상한을 채우면 무게를 든다
     if (coaching && first.reps >= hi) return { kg: e.step, reps: lo, call: { dir: "up", from: 0, to: e.step, why: `${first.reps}회 달성` } };
     return { kg: 0, reps: Math.min(hi, first.reps + 1), call: { dir: coaching ? "hold" : "learn", from: 0, to: 0, why: "횟수 +1" } };
@@ -59,7 +66,7 @@ export function next(e: Exercise, k: "t" | "m", hist: Past[], coaching: boolean)
   const feel = last.x.feel;
   if (feel === "pain") { const to = round(kg * 0.85, e.step, "down"); return { kg: to, reps: hi, call: { dir: "down", from: kg, to, why: "통증" } }; }
   // 남긴 횟수를 기준(1 RIR)으로 고치고, 느낌을 반영
-  const eff = first.reps + (first.rir - RIR[k]) + (feel === "light" ? 1.5 : feel === "heavy" ? -1 : 0);
+  const eff = first.reps + flat + (first.rir - RIR[k]) + (feel === "light" ? 1.5 : feel === "heavy" ? -1 : 0);
   const one = kg * (1 + (eff + RIR[k]) / 30);
   if (eff < lo) {
     const to = Math.min(kg - e.step, round(one / (1 + (lo + 1.5 + RIR[k]) / 30), e.step, "down"));
@@ -74,6 +81,15 @@ export function next(e: Exercise, k: "t" | "m", hist: Past[], coaching: boolean)
   return { kg, reps: Math.min(hi, first.reps + 1), call: { dir: "hold", from: kg, to: kg, why: `${first.reps} → ${Math.min(hi, first.reps + 1)}회` } };
 }
 
+/** 다음 무게. 이 앱의 기록이 없으면 옛 기록에서 시작점을 잡는다 */
+export function suggest(e: Exercise, k: "t" | "m", sessions: Session[], coaching: boolean): { kg: number | null; reps: number; call?: Call; est?: "same" | "near" } {
+  const hist = past(sessions, e.id); if (hist.length) return next(e, k, hist, coaching);
+  const b = startOf(e, sessions), [lo, hi] = range(e, k); if (!b) return { kg: null, reps: lo };
+  if (b.one <= 0) return { kg: 0, reps: Math.max(lo, Math.min(hi, b.reps)), est: b.how };
+  const aim = Math.round((lo + hi) / 2), kg = Math.max(e.step, round(b.one / (1 + (aim + RIR[k]) / 30), e.step, "down"));
+  return { kg, reps: Math.max(lo, Math.min(hi, Math.floor(repsAt(b.one, kg, RIR[k])))), est: b.how };
+}
+
 /** 세 번 연속 추정 1RM 이 늘지 않음 */
 export const stalled = (hist: Past[]) => {
   const b = hist.map((h) => best(h.x)).filter(Boolean);
@@ -82,7 +98,7 @@ export const stalled = (hist: Past[]) => {
 
 export function plan(e: Exercise, item: Item, sessions: Session[], o: { coaching: boolean; cond: number; sore: boolean; deload: boolean }): SessionEx {
   const hist = past(sessions, e.id);
-  const T = next(e, "t", hist, o.coaching), M = next(e, "m", hist, o.coaching);
+  const T = suggest(e, "t", sessions, o.coaching), M = suggest(e, "m", sessions, o.coaching);
   let { w, m } = item; const { t } = item;
   let call = T.call ?? M.call;
   if (M.call?.dir === "up" && call?.dir === "hold") call = M.call;
@@ -108,12 +124,12 @@ export function plan(e: Exercise, item: Item, sessions: Session[], o: { coaching
   for (let i = 0; i < w; i++) { const f = w === 1 ? 0.6 : [0.5, 0.75, 0.85][Math.min(i, 2)]; add("w", ref === null ? null : round(ref * f, e.step, "near"), i === 0 ? 6 : 5, i === 0 ? 6 : 5); }
   for (let i = 0; i < t; i++) add("t", top, T.reps, rir);
   for (let i = 0; i < m; i++) add("m", main, M.reps, (failLast || last0) && i === m - 1 ? 0 : rir);
-  return { uid: item.uid, ex: e.id, sets, call };
+  return { uid: item.uid, ex: e.id, sets, call, ...(T.est ? { est: T.est } : {}) };
 }
 
 /** 최근 두 번의 세션에서 힘듦·낮은 컨디션이 겹치거나 6주 연속이면 디로드를 권한다 */
 export function needDeload(sessions: Session[], now = Date.now()): boolean {
-  const done = sessions.filter((s) => s.end).sort((a, b) => a.start - b.start);
+  const done = sessions.filter((s) => s.end && !s.ref).sort((a, b) => a.start - b.start);
   if (done.length < 8) return false;
   const last = done.slice(-4);
   if (last.some((s) => s.ex.some((x) => x.call?.dir === "deload" && x.call.why === "디로드"))) return false;
@@ -133,10 +149,10 @@ export function review(s: Session, sessions: Session[], find: (id: string) => Ex
   const out: Note[] = [];
   for (const x of s.ex) {
     const e = find(x.ex); if (!e) continue;
-    const all = past(sessions, x.ex), before = all.filter((h) => h.at < s.start), b = best(x);
+    const all = past(sessions, x.ex), ever = past(sessions, x.ex, true).filter((h) => h.at < s.start), before = all.filter((h) => h.at < s.start), b = best(x);
     if (!hard(x).length) continue;
     const n = next(e, hard(x, "t").length ? "t" : "m", all.filter((h) => h.at <= s.start), coaching);
-    const pr = before.length > 0 && b > Math.max(...before.map((h) => best(h.x))) * 1.001 && b > 0;
+    void before; const pr = ever.length > 0 && b > Math.max(...ever.map((h) => best(h.x))) * 1.001 && b > 0;
     const c = n.call; const m = hard(x, "m");
     if (x.feel === "pain") out.push({ ex: x.ex, tag: "pain", from: c?.from, to: c?.to, line: "통증" });
     else if (c?.dir === "up") out.push({ ex: x.ex, tag: pr ? "pr" : "up", from: c.from, to: c.to, line: c.why });

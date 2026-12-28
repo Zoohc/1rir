@@ -1,0 +1,21 @@
+// 옛 기록 분석: npx tsx tools/analyze.mts 기록.zip   (개인 기록은 저장소에 넣지 않는다)
+import { readFileSync } from "node:fs";
+(globalThis as any).localStorage = { getItem: () => null, setItem() {} };
+const { unzip, readDocs } = await import("../src/legacy"); const { find } = await import("../src/store");
+const b = readFileSync(process.argv[2]), f = readDocs(await unzip(b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer)), S = f.sessions, D = 864e5;
+console.log("세션", S.length, "세트", S.reduce((a, s) => a + s.ex.reduce((x, q) => x + q.sets.length, 0), 0), "건너뜀", f.skipped.length, "모르는 이름", f.unknown);
+for (const s of S) for (const x of s.ex) if (!find(x.ex)) console.log("없는 종목", x.ex);
+const one = (kg: number, r: number) => kg * (1 + Math.min(r, 12) / 30), best = (x: any) => Math.max(...x.sets.map((q: any) => one(q.kg, q.reps)));
+const by: Record<string, { at: number; b: number }[]> = {}; for (const s of S) for (const x of s.ex) if (best(x) > 0) (by[x.ex] ??= []).push({ at: s.start, b: best(x) });
+const med = (a: number[]) => { const q = [...a].sort((x, y) => x - y), n = q.length; return n % 2 ? q[n >> 1] : (q[n / 2 - 1] + q[n / 2]) / 2; };
+console.log("\n종목, 횟수, 마지막, 최근 6번 추정 1RM"); for (const [k, v] of Object.entries(by).sort((a, b) => b[1].length - a[1].length)) console.log(k.padEnd(18), String(v.length).padStart(3), new Date(v.at(-1)!.at).toLocaleDateString("sv"), v.slice(-6).map((q) => q.b.toFixed(0)).join(" "));
+// 되짚기: 앞 기록만 보고 다음 번을 맞히면 얼마나 틀리나
+console.log("\n예측 방식, 표본, 중앙 오차 %, 10% 넘게 높게 잡은 비율 %");
+for (const [n, w] of [["직전과 최근 3번 중앙값 중 작은 값", 0], ["직전 1번", 1], ["최근 3번 중앙값", 3], ["최근 5번 중앙값", 5], ["최근 3번 최댓값", -3], ["최근 5번 최댓값", -5]] as [string, number][]) { const er: number[] = []; for (const v of Object.values(by)) for (let i = 3; i < v.length; i++) { const p = v.slice(Math.max(0, i - (Math.abs(w) || 3)), i).map((q) => q.b), g = w === 0 ? Math.min(p.at(-1)!, med(p)) : w > 0 ? med(p) : Math.max(...p); er.push((g - v[i].b) / v[i].b); } console.log(n, er.length, (med(er.map(Math.abs)) * 100).toFixed(1), ((er.filter((x) => x > 0.1).length / er.length) * 100).toFixed(0)); }
+const gap: Record<string, number[]> = {}; for (const v of Object.values(by)) for (let i = 1; i < v.length; i++) { const d = (v[i].at - v[i - 1].at) / D, k = d < 10 ? "<10일" : d < 21 ? "10-20" : d < 45 ? "21-44" : "45일+"; (gap[k] ??= []).push(v[i].b / v[i - 1].b); }
+console.log("\n쉰 기간 → 다음 번 비율(중앙값)", Object.fromEntries(Object.entries(gap).map(([k, v]) => [k, med(v).toFixed(3) + ` (${v.length})`])));
+const mon: Record<string, number> = {}; for (const s of S) { const k = new Date(s.start).toLocaleDateString("sv").slice(0, 7); mon[k] = (mon[k] ?? 0) + 1; } console.log("\n월별 운동 횟수", mon);
+let drop: number[] = [], reps: number[] = []; for (const s of S) for (const x of s.ex) { const t = x.sets.filter((q) => q.kind !== "w"); for (const q of t) reps.push(q.reps!); if (t.length > 2 && t.every((q) => q.kg === t[0].kg)) drop.push(t.at(-1)!.reps! - t[0].reps!); }
+console.log("\n같은 무게 3세트 이상에서 마지막-첫 세트 횟수: 줄지 않음", drop.filter((x) => x >= 0).length, "/", drop.length, " 횟수 중앙값", med(reps));
+const rat = (a: string, c: string) => { const r: number[] = []; for (const p of by[a] ?? []) { const q = (by[c] ?? []).filter((z) => Math.abs(z.at - p.at) < 60 * D).map((z) => z.b); if (q.length) r.push(p.b / med(q)); } return r.length ? `${a}/${c} ${med(r).toFixed(2)} (${r.length})` : ""; };
+console.log("\n종목 사이 비율:", [["smith_bench", "bench_press"], ["incline_bench", "bench_press"], ["smith_incline", "bench_press"], ["db_bench", "bench_press"], ["incline_db_press", "bench_press"], ["close_grip_bench", "bench_press"], ["military_press", "bench_press"], ["db_ohp", "bench_press"], ["db_curl", "barbell_curl"], ["hammer_curl", "barbell_curl"], ["preacher_curl", "barbell_curl"], ["rope_pushdown", "pushdown"], ["db_overhead_two", "pushdown"], ["skull_crusher", "barbell_curl"], ["hack_squat", "back_squat"], ["leg_press", "back_squat"], ["smith_squat", "back_squat"], ["rdl", "back_squat"], ["cable_row", "wide_pulldown"], ["machine_row", "cable_row"], ["machine_press", "bench_press"], ["db_lateral", "db_ohp"], ["incline_db_fly", "incline_db_press"], ["db_fly", "db_bench"]].map(([a, b]) => rat(a, b)).filter(Boolean).join("\n  "));
