@@ -1,7 +1,7 @@
 // 내 Cloudflare D1 과 맞추기. 세트를 누를 때마다 바뀐 줄만 올리고, 켤 때와 다시 볼 때 내려받는다.
 // 인터넷이 없으면 이 기기에 두었다가 연결되면 올린다. 열쇠는 이 기기에만 있고 서버에는 해시만 있다.
 import { useSyncExternalStore } from "react";
-import { NS, WORKER } from "./site";
+import { MATE, NS, WORKER } from "./site";
 import * as S from "./store";
 import type { Session } from "./coach";
 
@@ -9,7 +9,7 @@ export type Cloud = "off" | "on" | "busy" | "wait" | "key";
 interface Mark { since: number; sig: Record<string, string>; first?: boolean }
 interface Row { id: string; body: string | null; mod: number; gone: number; seq?: number }
 const KEY = `${NS}-key`, MARK = `${NS}-mark`, SETUP = "@setup", NOW = "@active";
-let at: Cloud = (() => { try { return localStorage.getItem(`${NS}-key`) ? "busy" : "off"; } catch { return "off"; } })(); const subs = new Set<() => void>(), say = (c: Cloud) => { if (c !== at) { at = c; subs.forEach((f) => f()); } };
+let at: Cloud = (() => { try { return MATE || localStorage.getItem(`${NS}-key`) ? "busy" : "off"; } catch { return "off"; } })(); const subs = new Set<() => void>(), say = (c: Cloud) => { if (c !== at) { at = c; subs.forEach((f) => f()); } };
 export const useCloud = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => at);
 /** 연결 글: 1RIRDB + 주소의 계정 이름 + Z9 + 열쇠. 글자와 숫자뿐이라 복사해도 망가지지 않는다 */
 const code = (t: string) => { const m = t.replace(/\s+/g, "").match(/1RIRDB([a-z0-9]+(?:Z8[a-z0-9]+)*)Z9([A-Za-z0-9]{32})/); return m ? { url: /^localhost/.test(m[1]) ? "http://localhost:8787/" : `https://${WORKER}.${m[1].replace(/Z8/g, "-")}.workers.dev/`, key: m[2], text: m[0] } : null; };
@@ -23,8 +23,8 @@ export const isLink = (t: string) => !!code(t);
 export const same = (t: string) => !!code(t) && code(t)!.text === get(KEY);
 /** 이 앱이 쓰는 저장 프로그램의 계정 이름 */
 const HOME = import.meta.env.VITE_HOME ?? "jakejoo112", base = () => code(`1RIRDB${HOME.replace(/-/g, "Z8")}Z9${"0".repeat(32)}`)!.url;
-/** 사람 확인 위젯의 공개 번호와, 아직 계정이 없는지(open). 서버에 닿지 않으면 오류 */
-export const site = async (): Promise<{ site: string | null; open?: boolean }> => { const r = await fetch(base(), { signal: AbortSignal.timeout(15000) }); return r.ok ? ((await r.json()) as { site: string | null; open?: boolean }) : { site: null }; };
+/** 사람 확인 위젯의 공개 번호. 서버에 닿지 않으면 오류 */
+export const site = async (): Promise<string | null> => { const r = await fetch(base(), { signal: AbortSignal.timeout(15000) }); return r.ok ? ((await r.json()) as { site: string | null }).site : null; };
 export type Entry = "ok" | "pass" | "human" | "net";
 /** 비밀번호는 이 기기에서 바로 풀 수 없는 값으로 바꿔 보내고, 어디에도 저장하지 않는다. 맞으면 이 기기만의 열쇠를 받는다 */
 export async function login(id: string, pass: string, human: string | null): Promise<Entry> {
@@ -92,6 +92,8 @@ export async function logout(clear: () => Promise<void>): Promise<boolean> {
 }
 export function start() {
   let last = S.get(); S.watch(() => { if (S.get() === last) return; last = S.get(); clearTimeout(t); t = window.setTimeout(() => { t = 0; sync(false); }, 800); });
+  // 친구 판은 로그인이 없다. 처음 열 때 이 기기만의 열쇠를 만들고, 서버는 열쇠마다 기록을 따로 둔다
+  if (MATE && !get(KEY)) { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYabcdefghijklmnopqrstuvwxyz0123456789", b: string[] = []; while (b.length < 32) for (const x of crypto.getRandomValues(new Uint8Array(48))) if (x < 244 && b.length < 32) b.push(A[x % 61]); put(KEY, `1RIRDB${HOME.replace(/-/g, "Z8")}Z9${b.join("")}`); }
   if (get(KEY)) { say("busy"); sync(true); }
   addEventListener("online", () => sync(true));
   document.addEventListener("visibilitychange", () => { if (!get(KEY)) return; if (document.visibilityState === "visible") sync(true); else if (t) { clearTimeout(t); t = 0; sync(false); } });
