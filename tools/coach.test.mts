@@ -32,13 +32,13 @@ console.log(toText(ses(0, [["w", 40, 6, 6], ["t", 80, 7], ["m", 60, 12]]))); ass
 // 글 → 기록 왕복
 const { parseText, allText, merge, set, get, custom, series } = await import("../src/store");
 const mine = custom("내 케이블 플라이", "chest", "iso", "cable", 1, 2.5);
-const A: any = { ...ses(3, [["w", 40, 6, 6], ["t", 82.5, 7, 0], ["m", 60, 12, 2]], { feel: "heavy" }), id: "A", cond: 2, sore: ["upper_back", "chest"] };
+const A: any = { ...ses(3, [["w", 40, 6, 6], ["t", 82.5, 7, 0], ["m", 60, 12, 2]], { feel: "heavy" }), id: "A", goal: { ex: 3, sets: 6, reps: 60 }, cond: 2, sore: ["upper_back", "chest"] };
 A.ex.push({ uid: "z", ex: "reverse_nordic", sets: [{ kind: "t", kg: 0, reps: 10, rir: 1, done: true, lo: 8, hi: 10 }, { kind: "m", kg: 2.5, reps: 9, rir: 1, done: true, lo: 10, hi: 15 }] });
 A.ex.push({ uid: "y", ex: mine.id, feel: "light", sets: [{ kind: "m", kg: 15, reps: 12, rir: 1, done: true, lo: 10, hi: 15 }] });
 const B: any = { ...ses(1, [["m", 60, 12]]), id: "B", name: "하체 A", day: "la" };
 set(() => ({ sessions: [A, B], custom: [mine] }));
 const text = allText(); console.log(text.split("\n\n\n")[0]);
-const shape = (s: any, f: any) => ({ name: s.name, day: s.day, start: Math.floor(s.start / 6e4), end: Math.floor(s.end / 6e4), cond: s.cond, sore: [...s.sore].sort(), ex: s.ex.map((x: any) => ({ n: f(x.ex).name, k: f(x.ex).kind, m: f(x.ex).main, l: f(x.ex).load, feel: x.feel, sets: x.sets.map((q: any) => [q.kind, q.kg, q.reps, q.rir]) })) });
+const shape = (s: any, f: any) => ({ name: s.name, day: s.day, start: Math.floor(s.start / 6e4), end: Math.floor(s.end / 6e4), goal: s.goal, cond: s.cond, sore: [...s.sore].sort(), ex: s.ex.map((x: any) => ({ n: f(x.ex).name, k: f(x.ex).kind, m: f(x.ex).main, l: f(x.ex).load, feel: x.feel, sets: x.sets.map((q: any) => [q.kind, q.kg, q.reps, q.rir]) })) });
 const want = [A, B].map((s) => shape(s, (i: string) => find(i)));
 assert.equal(parseText(text).sessions.length, 0, "이미 있는 기록은 건너뜀");
 set(() => ({ sessions: [], custom: [] })); const im = parseText(text); merge(im);

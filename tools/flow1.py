@@ -1,7 +1,0 @@
-shot("home")
-g.click(".go"); g.wait_for_timeout(700); shot("ready")
-g.click("text=운동 시작"); g.wait_for_timeout(2500); shot("work")
-g.click(".set .tick >> nth=0"); g.wait_for_timeout(500); shot("pad")
-for k in ["4","0"]: g.click(f".keys button:has-text('{k}')")
-g.click(".pad .cta"); g.wait_for_timeout(500)
-g.click(".set .tick >> nth=0"); g.wait_for_timeout(1200); shot("rest")

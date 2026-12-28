@@ -13,7 +13,7 @@ export function Trend({ sessions, ex, metrics }: { sessions: Session[]; ex?: str
   const { b, avg } = useMemo(() => series(sessions, span, m, ex), [sessions, span, m, ex, unit]);
   const last = b.findLastIndex((x) => x.n), sel = pick ?? last, cur = b[sel], prev = b.slice(0, Math.max(0, sel)).findLast((x) => x.n);
   const u = m === "kg" || m === "one" || m === "max" ? unit : m === "sets" ? "세트" : m === "reps" ? "회" : "분";
-  const line = m === "one" || m === "max", W = 366, H = 132, base = H - 18, vals = b.filter((x) => x.n).map((x) => x.v), top = Math.max(1e-9, ...vals, avg), low = line && vals.length ? Math.max(0, Math.min(...vals) - (top - Math.min(...vals)) * 0.6 - top * 0.03) : 0;
+  const line = m === "one" || m === "max", W = 366, H = 210, base = H - 18, vals = b.filter((x) => x.n).map((x) => x.v), top = Math.max(1e-9, ...vals, avg), low = line && vals.length ? Math.max(0, Math.min(...vals) - (top - Math.min(...vals)) * 0.6 - top * 0.03) : 0;
   const y = (v: number) => base - ((v - low) / (top - low || 1)) * (base - 10), cw = W / b.length, x = (i: number) => cw * (i + 0.5), bw = Math.min(18, cw - 6);
   const pts = b.map((p, i) => [p, i] as const).filter(([p]) => p.n), raw = prev && cur?.n && prev.v ? ((cur.v - prev.v) / prev.v) * 100 : null, d = raw !== null && raw < 0 && sel === b.length - 1 && !line ? null : raw;
   return (
@@ -26,7 +26,7 @@ export function Trend({ sessions, ex, metrics }: { sessions: Session[]; ex?: str
         {avg > 0 && <line x1="0" x2={W} y1={y(avg)} y2={y(avg)} className="avg" />}
         {line ? <><path d={pts.map(([p, i], k) => `${k ? "L" : "M"}${x(i)} ${y(p.v)}`).join("")} className="ln" />{pts.map(([p, i]) => <circle key={i} cx={x(i)} cy={y(p.v)} r={i === sel ? 6 : 4} className={i === sel ? "dot on" : "dot"} />)}</>
           : pts.map(([p, i]) => { const t = Math.min(y(p.v), base - 3), r = Math.min(4, (base - t) / 2); return <path key={i} className={i === sel ? "col on" : "col"} d={`M${x(i) - bw / 2} ${base}V${t + r}q0 ${-r} ${r} ${-r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${base}z`} />; })}
-        {b.map((p, i) => <g key={p.at}>{(b.length <= 12 || (b.length - 1 - i) % 2 === 0) && <text x={x(i)} y={H - 4} className={i === sel ? "on" : ""}>{p.label}</text>}<rect x={cw * i} y="0" width={cw} height={H} fill="transparent" onPointerDown={() => setPick(i)} onPointerEnter={(e) => e.pointerType === "mouse" && setPick(i)}><title>{`${p.full} ${fmt(p.v, m)}${u}`}</title></rect></g>)}
+        {b.map((p, i) => <g key={p.at}>{((span !== "day" && span !== "week") || (b.length - 1 - i) % 2 === 0) && <text x={x(i)} y={H - 4} className={i === sel ? "on" : ""}>{p.label}</text>}<rect x={cw * i} y="0" width={cw} height={H} fill="transparent" onPointerDown={() => setPick(i)} onPointerEnter={(e) => e.pointerType === "mouse" && setPick(i)}><title>{`${p.full} ${fmt(p.v, m)}${u}`}</title></rect></g>)}
       </svg>
     </div>
   );

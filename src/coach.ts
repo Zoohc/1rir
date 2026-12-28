@@ -7,7 +7,11 @@ export type Feel = "light" | "good" | "heavy" | "pain";
 export interface SetLog { kind: Kind; kg: number | null; reps: number | null; rir: number; done: boolean; lo: number; hi: number; hint?: { kg: number | null; reps: number } }
 export interface Call { dir: "up" | "hold" | "down" | "deload" | "learn"; from: number; to: number; why: string }
 export interface SessionEx { uid: string; ex: string; sets: SetLog[]; feel?: Feel; call?: Call }
-export interface Session { id: string; day: string; name: string; start: number; end?: number; cond: number; sore: string[]; ex: SessionEx[] }
+export interface Session { id: string; day: string; name: string; start: number; end?: number; cond: number; sore: string[]; ex: SessionEx[];
+  /** 멈춰 있던 시간(ms) 합 */ idle?: number; /** 지금 멈춤: 멈춘 시각 */ paused?: number; rest?: { end: number; len: number };
+  /** 끝낼 때의 계획: 종목, 세트, 횟수. 달성률 고리의 분모 */ goal?: { ex: number; sets: number; reps: number } }
+/** 실제로 운동한 ms */
+export const activeMs = (s: Session, now = Date.now()) => Math.max(0, (s.end ?? s.paused ?? now) - s.start - (s.idle ?? 0));
 
 export const DAY = 864e5;
 export const LEARN_DAYS = 7;

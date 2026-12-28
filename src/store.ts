@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { LIBRARY, LOADS, PART_OF, PARTS, ROUTINE, newItem, type Day, type Exercise, type Item } from "./data";
-import { e1rm, learning, needDeload, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
+import { FREE, LIBRARY, LOADS, PART_OF, PARTS, ROUTINE, newItem, type Day, type Exercise, type Item } from "./data";
+import { activeMs, e1rm, learning, needDeload, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
 
 export interface Settings { theme: "black" | "white"; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string }
 export interface State { v: 1; routine: Day[]; custom: Exercise[]; sessions: Session[]; active: Session | null; ban: string[]; settings: Settings; deload: boolean; seen: string[] }
@@ -33,6 +33,9 @@ export const stepOf = (e: Exercise, unit = state.settings.unit) => (unit === "lb
 export const volume = (s: Session, f = find) => s.ex.reduce((sum, x) => sum + volumeOf(x, f), 0);
 export const volumeOf = (x: Session["ex"][0], f = find) => x.sets.reduce((a, q) => a + (q.done ? (q.kg ?? 0) * (q.reps ?? 0) * (f(x.ex)?.mult ?? 1) : 0), 0);
 
+/** 한 종목을 한 줄로: 가장 무거운 세트와 세트 수 */
+export const bestText = (x: Session["ex"][0]) => { const q = x.sets.filter((z) => z.done && z.kind !== "w"), l = q.length ? q : x.sets, kg = Math.max(0, ...l.map((z) => z.kg ?? 0)); return `${kg ? show(kg) + state.settings.unit : "맨몸"} ${l.length}세트`; };
+
 /** 부위별 실패 근접 세트 수 (웜업 제외). 보조 근육은 절반 */
 export const hardSets = (ss: Session[]) => {
   const o: Record<string, number> = {};
@@ -59,7 +62,7 @@ export const coachingOn = (s = state) => learning(s.sessions) >= 1;
 export const doneThisWeek = (s: State, day: string) => s.sessions.some((x) => x.day === day && x.end && x.start >= weekStart());
 export const weekStart = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
 /** 오늘 할 날: 이번 주에 안 한 것 중 가장 앞 */
-export const today = (s: State): Day => s.routine.find((d) => !doneThisWeek(s, d.id) && d.items.length) ?? s.routine[0];
+export const today = (s: State): Day => s.routine.find((d) => !doneThisWeek(s, d.id) && d.items.length) ?? s.routine[0] ?? FREE;
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export function begin(day: Day, cond: number, sore: string[]) {
@@ -92,14 +95,29 @@ export const swap = (x: number, e: Exercise, keep: boolean) => set((s) => {
 export const insert = (e: Exercise) => set((s) => (s.active ? { active: { ...s.active, ex: [...s.active.ex, planned(e, newItem(e), s, s.active)] } } : {}));
 export const removeEx = (x: number) => edit((a) => ({ ...a, ex: a.ex.filter((_, k) => k !== x) }));
 
+// 시계: 멈추면 휴식도 함께 멈추고, 세트를 체크하면 저절로 다시 간다
+export const pause = () => edit((a) => (a.paused ? a : { ...a, paused: Date.now() }));
+const awake = (a: Session): Session => { if (!a.paused) return a; const d = Date.now() - a.paused, { paused: _, ...r } = a; return { ...r, idle: (a.idle ?? 0) + d, rest: a.rest && { ...a.rest, end: a.rest.end + d } }; };
+export const resume = () => edit(awake);
+export const rest = (len: number) => edit((a) => ({ ...awake(a), rest: len > 0 ? { end: Date.now() + len * 1000, len } : undefined }));
+export const dropAt = (x: number, i: number) => edit((a) => ({ ...a, ex: a.ex.map((q, k) => (k === x ? { ...q, sets: q.sets.filter((_, n) => n !== i) } : q)) }));
+export const nudgeRest = (d: number) => edit((a) => { if (!a.rest) return a; const end = a.rest.end + d * 1000, left = (end - (a.paused ?? Date.now())) / 1000; return left <= 0 ? { ...a, rest: undefined } : { ...a, rest: { end, len: Math.max(a.rest.len, left) } }; });
+/** 달성률 [종목, 세트, 횟수]. 웜업은 세지 않는다 */
+const tally = (s: Session) => { const q = s.ex.flatMap((x) => x.sets.filter((z) => z.kind !== "w")), d = q.filter((z) => z.done); return { ex: s.ex.filter((x) => x.sets.some((z) => z.done && z.kind !== "w")).length, sets: d.length, reps: d.reduce((a, z) => a + (z.reps ?? 0), 0) }; };
+const target = (s: Session) => { const q = s.ex.flatMap((x) => x.sets.filter((z) => z.kind !== "w")); return { ex: s.ex.filter((x) => x.sets.some((z) => z.kind !== "w")).length, sets: q.length, reps: q.reduce((a, z) => a + (z.hint?.reps ?? z.lo), 0) }; };
+export const rings = (s: Session): [number, number, number] => { const d = tally(s), g = s.goal ?? d; return [d.ex / (g.ex || 1), d.sets / (g.sets || 1), d.reps / (g.reps || 1)]; };
 export function finish(): Session | null {
   const a = state.active; if (!a) return null;
-  const s: Session = { ...a, end: Date.now(), ex: a.ex.map((x) => ({ ...x, sets: x.sets.filter((q) => q.done) })).filter((x) => x.sets.length) };
+  const now = Date.now(), { paused, rest: _, ...rest } = a;
+  const s: Session = { ...rest, goal: target(a), idle: (a.idle ?? 0) + (paused ? now - paused : 0) || undefined, end: now, ex: a.ex.map((x) => ({ ...x, sets: x.sets.filter((q) => q.done) })).filter((x) => x.sets.length) };
   if (!s.ex.length) { set(() => ({ active: null })); return null; }
-  set((st) => ({ active: null, sessions: [...st.sessions, s], deload: st.deload && !st.routine.every((d) => d.id === s.day || doneThisWeek(st, d.id)) }));
+  set((st) => ({ active: null, sessions: [...st.sessions, s], deload: st.deload && !st.routine.every((d) => !d.items.length || d.id === s.day || doneThisWeek(st, d.id)) }));
   return s;
 }
 export const editRoutine = (day: string, f: (i: Item[]) => Item[]) => set((s) => ({ routine: s.routine.map((d) => (d.id === day ? { ...d, items: f(d.items) } : d)) }));
+export function newDay(): string { const id = "d_" + uid(); set((s) => ({ routine: [...s.routine, { id, name: `루틴 ${s.routine.length + 1}`, dow: -1, items: [] }] })); return id; }
+export const editDay = (id: string, p: Partial<Day>) => set((s) => ({ routine: s.routine.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
+export const removeDay = (id: string) => set((s) => ({ routine: s.routine.filter((d) => d.id !== id) }));
 export const suggestDeload = (s: State) => coachingOn(s) && !s.deload && needDeload(s.sessions);
 
 
@@ -110,7 +128,7 @@ export interface Bucket { at: number; label: string; full: string; v: number; n:
 const DOW = "일월화수목금토";
 const p2 = (n: number) => String(n).padStart(2, "0");
 const measure = (s: Session, m: Metric, ex?: string): number => {
-  if (m === "min") return s.end ? (s.end - s.start) / 6e4 : 0;
+  if (m === "min") return s.end ? activeMs(s) / 6e4 : 0;
   const xs = ex ? s.ex.filter((x) => x.ex === ex) : s.ex;
   if (m === "kg") return xs.reduce((a, x) => a + volumeOf(x), 0);
   const q = xs.flatMap((x) => x.sets.filter((z) => z.done && z.kind !== "w"));
@@ -141,13 +159,13 @@ export function series(ss: Session[], span: Span, m: Metric, ex?: string, now = 
 // ── 글로 복사 / 글에서 불러오기 (서로 거울) ──────────
 export const dateOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} ${DOW[d.getDay()]}`; };
 const clock = (t: number) => { const d = new Date(t); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-const KN = { w: "웜업", t: "탑", m: "본" } as const;
+const KN = { w: "웜업세트", t: "탑세트", m: "본세트" } as const;
 export const FEEL: Record<Feel, string> = { light: "가벼움", good: "적당", heavy: "무거움", pain: "통증" };
 const back = <K extends string>(o: Record<K, string>, v: string) => (Object.keys(o) as K[]).find((k) => o[k] === v);
 
 export function toText(s: Session): string {
-  const u = state.settings.unit, mins = s.end ? Math.max(1, Math.round((s.end - s.start) / 6e4)) : 0;
-  const L = [`${dateOf(s.start)} ${clock(s.start)}-${clock(s.end ?? s.start)} ${s.name}`, `총 ${Math.round(+show(volume(s))).toLocaleString("en-US")}${u}, ${mins}분, ${s.ex.reduce((n, x) => n + x.sets.filter((q) => q.kind !== "w").length, 0)}세트`, `컨디션 ${s.cond}${s.sore.length ? `, 근육통 ${s.sore.map((p) => PARTS[p] ?? p).join(" ")}` : ""}`, ""];
+  const u = state.settings.unit, mins = s.end ? Math.max(1, Math.round(activeMs(s) / 6e4)) : 0;
+  const L = [`${dateOf(s.start)} ${clock(s.start)}-${clock(s.end ?? s.start)} ${s.name}`, `총 ${Math.round(+show(volume(s))).toLocaleString("en-US")}${u}, ${mins}분, ${s.ex.reduce((n, x) => n + x.sets.filter((q) => q.kind !== "w").length, 0)}세트`, ...(s.goal ? [((d, g) => `달성 종목 ${d.ex}/${g.ex}, 세트 ${d.sets}/${g.sets}, 횟수 ${d.reps}/${g.reps}`)(tally(s), s.goal)] : []), `컨디션 ${s.cond}${s.sore.length ? `, 근육통 ${s.sore.map((p) => PARTS[p] ?? p).join(" ")}` : ""}`, ""];
   for (const x of s.ex) {
     const e = find(x.ex);
     L.push(`${e?.name ?? x.ex}${x.feel ? ` (${FEEL[x.feel]})` : ""}${e?.custom ? ` #${PARTS[e.main]}/${e.kind === "iso" ? "고립" : "복합"}/${LOADS[e.load]}/${e.mult}/${e.step}` : ""}`);
@@ -177,7 +195,8 @@ export function parseText(text: string, st = state): Import {
       cur = { id: uid(), day: st.routine.find((r) => r.name === name)?.id ?? "", name, start, end, cond: 3, sore: [], ex: [] }; out.push(cur); ex = null; continue;
     }
     if (!cur) continue;
-    if (/^총\s/.test(line)) continue;
+    if (/^총\s/.test(line)) { const m = line.match(/(\d+)분/); if (m) { const gap = cur.end! - cur.start - +m[1] * 6e4; if (gap > 6e4) cur.idle = gap; } continue; }
+    const goal = line.match(/^달성\s.*?\/(\d+).*?\/(\d+).*?\/(\d+)/); if (goal) { cur.goal = { ex: +goal[1], sets: +goal[2], reps: +goal[3] }; continue; }
     const c = line.match(/^컨디션\s*(\d)(?:.*근육통\s+(.*))?$/);
     if (c) { cur.cond = Math.min(4, Math.max(1, +c[1])); if (c[2]) { let rest = c[2]; for (const [k, n] of Object.entries(PARTS).sort((a, b) => b[1].length - a[1].length)) if (rest.includes(n)) { cur.sore.push(k); rest = rest.replace(n, ""); } } continue; }
     const q = line.match(/^(?:[-•]\s*)?(웜업|탑|본|워밍업|메인)?\s*(?:세트)?\s*(?:\d+\s*세트\s*)?(맨몸)?\s*\+?\s*(?:(\d+(?:\.\d+)?)\s*(kg|lbs?|파운드|킬로)?)?\s*[×xX*]?\s*(\d+)\s*(?:회|개|reps?)?\s*(?:[(,]?\s*(?:RIR|rir)\s*(\d+)\)?)?$/);

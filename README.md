@@ -1,6 +1,6 @@
 # 1RIR
 
-웜업·탑·본세트로 기록하고 매주 무게를 올리는 운동 일지. 흑백, 3D 인체, 유리.
+웜업·탑·본세트로 기록하고 매주 무게를 올리는 운동 일지. 흑백, 한 화면에 하나.
 
 - 앱: https://zoohc.github.io/1rir/
 - 설명서: https://zoohc.github.io/1rir/guide.html
@@ -9,19 +9,18 @@
 npm install
 npm run dev      # 개발
 npm run test     # 코치·글 불러오기 검사
-npm run bake     # motion/motions.mts 를 관절 각도로 굽기
 npm run build    # dist/ → gh-pages 브랜치로 배포
 ```
 
 - `src/coach.ts` 다음 무게를 정하는 규칙
 - `src/data.ts` 운동 목록과 루틴
-- `src/engine/stage.ts` 3D 인체와 굴절 유리 셰이더
-- `motion/` 운동 동작
+- `src/share.ts` 공유 이미지
+- `motion/` 운동 동작을 굽는 스크립트. free-exercise-3d 를 받아 `ex_1rir.js`, `scene_mono.js` 는 `src/` 에, 나머지는 맨 위에 넣고 `python3 bake.py 0/1`
 
 기록은 기기에만 저장됩니다.
 
 ## 쓰인 것
 
-3D 인체: human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted from BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/). `src/engine/rig.ts`, `algebra.ts` 는 같은 저장소의 MIT 코드입니다. 글꼴 Pretendard, Archivo (OFL).
+운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `motion/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
 
 유튜브 채널 '급진적 과부하'와 관계없는 개인용 앱입니다.
