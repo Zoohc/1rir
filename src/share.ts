@@ -1,6 +1,7 @@
 // 공유 이미지 1080×1920. 달성률 고리 셋, 총 kg, 한 종목. 단색 바탕에 그림자 없음.
 import { flat } from "./fx";
 import { shot, TONE } from "./ring3d";
+import { lookOf } from "./ui";
 import type { Session } from "./coach";
 import { bestText, dateOf, find, get, rings, show, volume } from "./store";
 
@@ -10,7 +11,7 @@ export async function card(s: Session, light: boolean): Promise<HTMLCanvasElemen
   const ink = light ? "#000" : "#fff", dim = light ? "#77777d" : "#8f8f95", tone = TONE, nick = get().settings.nick;
   const unit = get().settings.unit, total = Math.round(+show(volume(s))).toLocaleString("en-US"), names = s.ex.map((x) => find(x.ex)?.name ?? "").join("");
   await Promise.all([document.fonts.load(`800 100px ${N}`, "0123456789,kglb"), document.fonts.load(`700 40px ${F}`, names + s.name + nick + "종목세트횟수맨몸%0123456789" + dateOf(s.start)), document.fonts.load(`500 40px ${F}`, names + "맨몸세트" + dateOf(s.start))]).catch(() => {});
-  const pics = await Promise.all(s.ex.slice(0, 13).map((x) => new Promise<HTMLImageElement | null>((ok) => { const m = find(x.ex)?.motion; if (!m) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${import.meta.env.BASE_URL}thumb/${light ? "white" : "black"}/${m}.webp`; })));
+  const pics = await Promise.all(s.ex.slice(0, 13).map((x) => new Promise<HTMLImageElement | null>((ok) => { const m = find(x.ex)?.motion; if (!m) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${import.meta.env.BASE_URL}thumb/${lookOf({ theme: light ? "white" : "black", tint: get().settings.tint })}/${m}.webp`; })));
   g.fillStyle = light ? "#fff" : "#000"; g.fillRect(0, 0, W, H);
   const text = (t: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = "left") => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); return g.measureText(t).width; };
   // 고리, 총 kg, 퍼센트, 한 종목. 종목이 많으면 위를 줄여 자리를 준다

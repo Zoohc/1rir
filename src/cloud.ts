@@ -11,12 +11,18 @@ const KEY = "1rir-key", MARK = "1rir-mark", SETUP = "@setup", NOW = "@active";
 let at: Cloud = "off"; const subs = new Set<() => void>(), say = (c: Cloud) => { if (c !== at) { at = c; subs.forEach((f) => f()); } };
 export const useCloud = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => at);
 /** 연결 글: 1RIRDB + 주소의 계정 이름 + Z9 + 열쇠. 글자와 숫자뿐이라 복사해도 망가지지 않는다 */
-const code = (t: string) => { const m = t.replace(/\s+/g, "").match(/1RIRDB([a-z0-9]+(?:Z8[a-z0-9]+)*)Z9([A-Za-z0-9]{24,64})/); return m ? { url: /^localhost/.test(m[1]) ? "http://localhost:8787/" : `https://one-rir.${m[1].replace(/Z8/g, "-")}.workers.dev/`, key: m[2], text: m[0] } : null; };
+const code = (t: string) => { const m = t.replace(/\s+/g, "").match(/1RIRDB([a-z0-9]+(?:Z8[a-z0-9]+)*)Z9([A-Za-z0-9]{32})/); return m ? { url: /^localhost/.test(m[1]) ? "http://localhost:8787/" : `https://one-rir.${m[1].replace(/Z8/g, "-")}.workers.dev/`, key: m[2], text: m[0] } : null; };
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 가득 참 */ } };
 export const linkText = () => { const t = get(KEY); return t && `${location.origin}${import.meta.env.BASE_URL}#k=${t}`; };
 const mark = (): Mark => { try { return JSON.parse(get(MARK) ?? "") as Mark; } catch { return { since: 0, sig: {}, first: true }; } };
 const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + s.length.toString(36); };
 
+export const isLink = (t: string) => !!code(t);
+/** 이미 이 글로 연결돼 있나 */
+export const same = (t: string) => !!code(t) && code(t)!.text === get(KEY);
+/** 아이폰 사파리. 여기서 홈 화면에 추가하면 앱은 저장 공간이 따로라, 연결을 주소에 실어 보낸다 */
+export const inSafari = /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone && !matchMedia("(display-mode: standalone)").matches;
+export const carry = () => { const l = linkText(); if (!inSafari || !l) return; document.querySelector("link[rel=manifest]")?.remove(); history.replaceState(null, "", l); };
 /** 지금 상태를 줄로 */
 const rows = (st: S.State): Map<string, string | null> => {
   const m = new Map<string, string | null>(st.sessions.map((s) => [s.id, JSON.stringify(s)]));
@@ -58,7 +64,7 @@ export async function join(text: string): Promise<boolean | null> {
 }
 export function start() {
   let last = S.get(); S.watch(() => { if (S.get() === last) return; last = S.get(); clearTimeout(t); t = window.setTimeout(() => { t = 0; sync(false); }, 800); });
-  if (get(KEY)) { say("busy"); sync(true); }
+  if (get(KEY)) { carry(); say("busy"); sync(true); }
   addEventListener("online", () => sync(true));
   document.addEventListener("visibilitychange", () => { if (!get(KEY)) return; if (document.visibilityState === "visible") sync(true); else if (t) { clearTimeout(t); t = 0; sync(false); } });
 }

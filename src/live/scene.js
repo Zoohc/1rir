@@ -7,8 +7,10 @@ export const EX={...E0,...mine};
 // 기구가 얼굴과 가슴을 가리던 각도만 고친다
 EX.lever_press={...EX.lever_press,camera:{...EX.lever_press.camera,az:24,el:9}};
 // 매트한 흑백. 반사 없이 큰 빛 하나와 옅은 그림자로 입체만 남긴다. 배경은 앱 화면 색 그대로.
-const LOOK={black:{bg:'#000000',skin:'#a5a6ac',primary:'#f4f4f6',secondary:'#bfc0c6',steel:'#a9aab0',frame:'#5b5c63',rub:'#66676d',pad:'#434349',mat:'#26262a',cable:'#77777d',sky:1.25,ground:'#3a3a3e',key:2.5,rim:.9},
-  white:{bg:'#ffffff',skin:'#d3d4d9',primary:'#1b1b1e',secondary:'#8b8c93',steel:'#b4b5bb',frame:'#d5d6db',rub:'#b4b5bb',pad:'#dfe0e5',mat:'#ececf0',cable:'#a0a1a7',sky:2.05,ground:'#a9a9b0',key:1.75,rim:.3}};
+const LOOK={black:{bg:'#000000',skin:'#96979d',primary:'#e4e4e8',secondary:'#bfc0c6',steel:'#a9aab0',frame:'#5b5c63',rub:'#66676d',pad:'#434349',mat:'#26262a',cable:'#77777d',sky:1.25,ground:'#3a3a3e',key:2.5,rim:.9},
+  white:{bg:'#ffffff',skin:'#d3d4d9',primary:'#29292e',secondary:'#8b8c93',steel:'#b4b5bb',frame:'#d5d6db',rub:'#b4b5bb',pad:'#dfe0e5',mat:'#ececf0',cable:'#a0a1a7',sky:2.05,ground:'#a9a9b0',key:1.75,rim:.3}};
+// 자극 부위만 색으로
+LOOK['black-c']={...LOOK.black,primary:'#ff4d2a',secondary:'#d3907d'};LOOK['white-c']={...LOOK.white,primary:'#ff4d2a',secondary:'#f2b19f'};
 for(const k in M)M[k]=new THREE.MeshLambertMaterial();
 export function make(canvas,data){
   const r=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'low-power'});r.setPixelRatio(1);r.toneMapping=THREE.NoToneMapping;r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFShadowMap;

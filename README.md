@@ -21,7 +21,7 @@ npm run build    # dist/ → gh-pages 브랜치로 배포
 
 ## 쓰인 것
 
-운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `src/live/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
+몸은 MakeHuman(CC0)의 데이터로 `motion/body.py` 가 빚고, 근육 윤곽은 `src/live/body.js` 에 있습니다. 운동 동작은 [free-exercise-3d](https://github.com/webmatehq/free-exercise-3d) (CC0). 흑백으로 다시 그렸고, 거기 없는 9개는 `src/live/ex_1rir.js` 에서 만들었습니다. 글꼴 Pretendard, Archivo (OFL).
 
 유튜브 채널 '급진적 과부하'와 관계없는 개인용 앱입니다.
 

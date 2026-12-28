@@ -3,7 +3,7 @@ import { FREE, LIBRARY, LOADS, PART_OF, PARTS, ROUTINE, newItem, type Day, type 
 import { readDocs, type Doc } from "./legacy";
 import { activeMs, e1rm, learning, needDeload, past, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
 
-export interface Settings { theme: "black" | "white"; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string }
+export interface Settings { theme: "black" | "white"; /** 자극 부위를 색으로 */ tint?: boolean; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string }
 export interface State { v: 1; routine: Day[]; custom: Exercise[]; sessions: Session[]; active: Session | null; ban: string[]; settings: Settings; deload: boolean; seen: string[]; /** 기본 세트 구성의 판 */ sets?: number; /** 지운 기록. 다른 기기의 파일에서 되살아나지 않게 */ gone?: string[] }
 const KEY = "1rir";
 const fresh = (): State => ({ v: 1, sets: 2, routine: ROUTINE(), custom: [], sessions: [], active: null, ban: ["leg_extension"], deload: false, seen: [], settings: { theme: "black", unit: "kg", rest: { w: 60, t: 120, m: 90 }, sound: true, remind: { hour: 19, min: 0 }, nick: "" } });

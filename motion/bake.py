@@ -20,7 +20,7 @@ with sync_playwright() as p:
             return max(lo,min(hi,c)) if lo<hi else (A[q]+A[q+2])/2
         v=[round(pos(0)-s/2,1),round(pos(1)-s/2,1),round(s,1)]
         ps=g.evaluate("D=>Array.from({length:60},(_,i)=>S.cur().pose(S.body,D*i/60,S.cur().props).p??0)",D);f=max(range(60),key=lambda i:ps[i] if ps[i]<=.62 else -1);t=round(D*f/60,3);views[id]=[k,*v,t]
-        for th in('black','white'):
+        for th in('black','white','black-c','white-c'):
             u=g.evaluate("([v,t,n])=>{S.view(v);S.look(n);S.pose(t);S.draw();S.look(n);return png()}",[v,t,th]);im=Image.open(io.BytesIO(base64.b64decode(u.split(',')[1]))).convert('RGB')
             for d,n,q in(('still',1080,84),('thumb',240,84)):os.makedirs(f'{R}/public/{d}/{th}',exist_ok=True);(im if n==1080 else im.resize((n,n),Image.LANCZOS)).save(f'{R}/public/{d}/{th}/{id}.webp',quality=q,method=6)
         print(id,end=' ',flush=True)
