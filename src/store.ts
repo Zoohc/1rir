@@ -13,8 +13,14 @@ const upgrade = (s: State): State => {
   const old: Record<string, [string, Partial<Item>]> = { machine_press: ["2,1,2", { w: 1 }], smith_ohp: ["2,1,1", { w: 1 }], rdl: ["2,1,2", { m: 1 }] };
   return { ...s, sets: 2, routine: s.routine.map((d) => ({ ...d, items: d.items.map((i) => { const o = old[i.ex]; return o && `${i.w},${i.t},${i.m}` === o[0] ? { ...i, ...o[1] } : i; }) })) };
 };
+// localStorage 는 5MB 쯤에서 가득 찬다. 넘치면 최근 300번만 두고, 전체는 disk.ts 가 IndexedDB 에 쓴다
+let cut = false, over = false; interface Kept extends State { part?: boolean }
+const save = () => { const put = (s: Kept) => localStorage.setItem(KEY, JSON.stringify(s)); if (!over) try { put(cut ? { ...state, part: true } : state); return; } catch { over = true; } try { put({ ...state, sessions: state.sessions.slice(-300), part: true }); } catch { /* 저장소를 못 쓰는 환경 */ } };
+/** 켤 때 최근 것만 읽혔는지. 그러면 전체를 IndexedDB 에서 채워야 한다 */
+export const isCut = () => cut;
+export const fill = (all: Session[] | undefined) => { cut = false; const have = new Set(state.sessions.map((s) => s.id)), more = (all ?? []).filter((s) => !have.has(s.id) && !state.gone?.includes(s.id)); if (more.length) { over = true; set(() => ({ sessions: [...more, ...state.sessions].sort((a, b) => a.start - b.start) })); } };
 const load = (): State => {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); const f = fresh(); return upgrade({ ...f, ...s, sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
+  try { const raw = localStorage.getItem(KEY); if (raw) { const { part, ...s } = JSON.parse(raw) as Kept; cut = !!part; const f = fresh(); return upgrade({ ...f, ...s, sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
   return fresh();
 };
 let state = load();
@@ -22,7 +28,7 @@ const subs = new Set<() => void>();
 export const get = () => state;
 export const set = (f: (s: State) => Partial<State>) => {
   state = { ...state, ...f(state) };
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 가득 참 */ }
+  save();
   subs.forEach((g) => g());
 };
 export const watch = (f: () => void) => { subs.add(f); };

@@ -20,9 +20,20 @@ const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h
 export const isLink = (t: string) => !!code(t);
 /** 이미 이 글로 연결돼 있나 */
 export const same = (t: string) => !!code(t) && code(t)!.text === get(KEY);
-/** 아이폰 사파리. 여기서 홈 화면에 추가하면 앱은 저장 공간이 따로라, 연결을 주소에 실어 보낸다 */
-export const inSafari = /iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator as { standalone?: boolean }).standalone && !matchMedia("(display-mode: standalone)").matches;
-export const carry = () => { const l = linkText(); if (!inSafari || !l) return; document.querySelector("link[rel=manifest]")?.remove(); history.replaceState(null, "", l); };
+/** 이 앱이 쓰는 저장 프로그램의 계정 이름 */
+const HOME = import.meta.env.VITE_HOME ?? "jakejoo112", base = () => code(`1RIRDB${HOME.replace(/-/g, "Z8")}Z9${"0".repeat(32)}`)!.url;
+/** 사람 확인 위젯의 공개 번호. 저장 프로그램이 아직 옛것이면 null, 서버에 닿지 않으면 오류 */
+export const site = async (): Promise<string | null> => { const r = await fetch(base(), { signal: AbortSignal.timeout(15000) }); return r.ok ? ((await r.json()) as { site: string | null }).site : null; };
+export type Entry = "ok" | "pass" | "human" | "net";
+/** 비밀번호는 이 기기에서 바로 풀 수 없는 값으로 바꿔 보내고, 어디에도 저장하지 않는다. 맞으면 이 기기만의 열쇠를 받는다 */
+export async function login(id: string, pass: string, human: string | null): Promise<Entry> {
+  id = id.trim().toLowerCase(); pass = pass.trim(); if (!id || !pass) return "pass"; const e = new TextEncoder();
+  const raw = await crypto.subtle.importKey("raw", e.encode(pass), "PBKDF2", false, ["deriveBits"]), b = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: e.encode("1rir:" + id), iterations: 300000 }, raw, 256));
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", tag = `1RIRDB${HOME.replace(/-/g, "Z8")}Z9`; let key = [...b].map((x) => A[x % 62]).join("");
+  if (human !== null) { let r: Response; try { r = await fetch(base() + "login", { method: "POST", body: JSON.stringify({ id, key, human }), signal: AbortSignal.timeout(20000) }); } catch { return "net"; }
+    const j = (await r.json().catch(() => ({}))) as { key?: string; error?: string }; if (!j.key) return j.error === "pass" ? "pass" : j.error === "human" ? "human" : "net"; key = j.key; }
+  const ok = await join(tag + key); return ok ? (reached() ? "ok" : "net") : "pass";
+}
 /** 지금 상태를 줄로 */
 const rows = (st: S.State): Map<string, string | null> => {
   const m = new Map<string, string | null>(st.sessions.map((s) => [s.id, JSON.stringify(s)]));
@@ -45,11 +56,15 @@ function take(got: Row[], k: Mark) {
 async function call(send: Row[], since: number, last = false): Promise<{ rows: Row[]; seq: number }> {
   const c = code(get(KEY) ?? "")!, body = send.length ? JSON.stringify(send) : "";
   const r = await fetch(`${c.url}?since=${since}`, { method: "POST", headers: { Authorization: `Bearer ${c.key}` }, body, keepalive: last && body.length < 6e4, signal: last ? undefined : AbortSignal.timeout(20000) });
-  if (r.status === 401) throw Error("key"); if (!r.ok) throw Error("server " + r.status); return r.json();
+  if (r.status === 401) throw Error("key"); if (!r.ok) throw Error("server " + r.status); const j = (await r.json()) as { rows: Row[]; seq: number; more?: string | null };
+  for (let n = j.more; n; ) { const q = await fetch(`${c.url}?since=${j.seq}&after=${encodeURIComponent(n)}`, { method: "POST", headers: { Authorization: `Bearer ${c.key}` }, signal: AbortSignal.timeout(20000) }); if (!q.ok) throw Error("server " + q.status); const m = (await q.json()) as typeof j; j.rows.push(...m.rows); j.seq = m.seq; n = m.more; }
+  return j;
 }
 let run: Promise<unknown> = Promise.resolve(), retry = 0, t = 0;
 const sync = (pull: boolean) => (run = run.then(async () => {
   if (!code(get(KEY) ?? "")) return; const k = mark(); clearTimeout(retry);
+  // 받았다고 적혀 있는데 이 기기에 없는 기록이 있으면 처음부터 다시 받는다
+  if (!k.first) { const have = rows(S.get()), lost = Object.keys(k.sig).filter((id) => !have.has(id)); if (lost.length) { for (const id of lost) delete k.sig[id]; k.since = 0; pull = true; } }
   try {
     if (pull || k.first) { say("busy"); const g = await call([], k.since); take(g.rows, k); k.since = g.seq; delete k.first; put(MARK, JSON.stringify(k)); }
     const now = Date.now(), out: Row[] = []; for (const [id, body] of rows(S.get())) if (k.sig[id] !== hash(body ?? "")) out.push({ id, body, mod: now, gone: body === null ? 1 : 0 });
@@ -57,6 +72,8 @@ const sync = (pull: boolean) => (run = run.then(async () => {
     say("on");
   } catch (e) { const m = (e as Error).message; say(m === "key" ? "key" : "wait"); if (m !== "key") retry = window.setTimeout(() => sync(true), 30000); }
 }));
+/** 연결됐는지, 서버에 닿지 못했는지 */
+export const reached = () => at === "on";
 /** 연결 글이면 연결하고 true. 틀린 열쇠면 false, 연결 글이 아니면 null */
 export async function join(text: string): Promise<boolean | null> {
   const c = code(text); if (!c) return null; const old = get(KEY); if (old !== c.text) { put(KEY, c.text); try { localStorage.removeItem(MARK); } catch { /* 없음 */ } }
@@ -64,7 +81,7 @@ export async function join(text: string): Promise<boolean | null> {
 }
 export function start() {
   let last = S.get(); S.watch(() => { if (S.get() === last) return; last = S.get(); clearTimeout(t); t = window.setTimeout(() => { t = 0; sync(false); }, 800); });
-  if (get(KEY)) { carry(); say("busy"); sync(true); }
+  if (get(KEY)) { say("busy"); sync(true); }
   addEventListener("online", () => sync(true));
   document.addEventListener("visibilitychange", () => { if (!get(KEY)) return; if (document.visibilityState === "visible") sync(true); else if (t) { clearTimeout(t); t = 0; sync(false); } });
 }

@@ -1,14 +1,18 @@
-# 기기 연결 시험: 맥이 보여 주는 QR 을 폰 카메라로, 사파리 링크 → 홈 화면, 글 붙여넣기. python tools/link.py URL 연결글
-import sys,subprocess
-from PIL import Image
+# 로그인 시험. 로컬 저장 프로그램과 가짜 사람 확인 위젯을 쓴다. python tools/link.py URL 아이디 비밀번호
+import sys
 from playwright.sync_api import sync_playwright
-U,K=sys.argv[1:3]; ok=lambda n,x:print("통과" if x else "실패",n); N="(JSON.parse(localStorage['1rir']||'{}').sessions||[]).length"
+U,I,P=sys.argv[1:4]; ok=lambda n,x:print("통과" if x else "실패",n); N="(JSON.parse(localStorage['1rir']||'{}').sessions||[]).length"
+JS="window.T0='good';window.turnstile={render(e,o){e.innerHTML='<div style=\"height:65px;background:#3a3a3e\"></div>';this.o=o;setTimeout(()=>o.callback(window.T0),900);return 'w'},reset(){setTimeout(()=>this.o.callback(window.T0),500)},remove(){}}"
 with sync_playwright() as p:
-    A=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--ignore-gpu-blocklist"]; CH=dict(executable_path="/usr/bin/google-chrome")
-    b=p.chromium.launch(**CH,args=A); g=b.new_page(viewport=dict(width=1200,height=860)); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); g.goto(U+"#k="+K); g.wait_for_timeout(6000); ok("맥 연결",g.evaluate(N)==168)
-    g.goto("about:blank"); g.goto(U); g.wait_for_timeout(2500); g.click("[aria-label='설정']"); g.wait_for_timeout(700); g.screenshot(path="/tmp/k0.png"); g.click("[aria-label='다른 기기 연결']"); g.wait_for_selector(".qr path",state="attached"); g.wait_for_timeout(600); g.screenshot(path="/tmp/k1.png"); g.locator(".qr").last.screenshot(path="/tmp/qr.png"); b.close()
-    q=Image.open("/tmp/qr.png").convert("RGB"); f=Image.new("RGB",(1280,720),(90,90,90)); f.paste(q.resize((420,420)).rotate(6,expand=True,fillcolor=(255,255,255)),(420,130)); f.save("/tmp/f.png"); subprocess.run("ffmpeg -y -loglevel error -loop 1 -i /tmp/f.png -t 2 -r 15 -pix_fmt yuv420p /tmp/f.y4m",shell=True,check=True)
-    b=p.chromium.launch(**CH,args=A+["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-video-capture=/tmp/f.y4m"]); g=b.new_context(viewport=dict(width=430,height=860),has_touch=True,permissions=["camera"]).new_page(); g.goto(U); g.wait_for_timeout(1500); g.tap("[aria-label='기록 불러오기']"); g.wait_for_timeout(900); g.screenshot(path="/tmp/k2.png"); g.get_by_text("맥의 QR 찍기").tap(); g.wait_for_timeout(700); g.screenshot(path="/tmp/k3.png"); g.wait_for_timeout(6000); ok("폰 카메라로 QR",g.evaluate(N)==168); b.close()
-    b=p.webkit.launch(); d=dict(p.devices["iPhone 14 Pro Max"]); c=b.new_context(**d,locale="ko-KR"); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); g.goto(U+"#k="+K); g.wait_for_timeout(6000); g.screenshot(path="/tmp/k4.png",scale="css"); ok("사파리 링크",g.evaluate(N)==168); ok("홈 화면에 실어 갈 주소",g.evaluate("location.hash.startsWith('#k=')&&!document.querySelector('link[rel=manifest]')")); L=g.url
-    c=b.new_context(**d,locale="ko-KR"); c.add_init_script("Object.defineProperty(navigator,'standalone',{value:true})"); g=c.new_page(); g.goto(L); g.wait_for_timeout(6000); ok("새 홈 화면 앱이 저절로 연결",g.evaluate(N)==168 and g.evaluate("location.hash")==""); g.goto("about:blank"); g.goto(L); g.wait_for_timeout(2500); ok("다시 열면 첫 화면",g.locator(".rail").count()==1)
-    c=b.new_context(**d,locale="ko-KR"); g=c.new_page(); g.goto(U); g.wait_for_timeout(1500); g.tap("[aria-label='설정']"); g.wait_for_timeout(500); g.tap("[aria-label='DB 연결']"); g.wait_for_timeout(500); g.locator(".link textarea").last.fill("이거야 "+L+"\n열어 봐"); g.wait_for_timeout(5000); ok("글에 섞인 링크 붙여넣기",g.evaluate(N)==168); b.close()
+    b=p.webkit.launch(); d=dict(p.devices["iPhone 14 Pro Max"])
+    def dev(mock=True):
+        c=b.new_context(**d,locale="ko-KR"); g=c.new_page(); g.on("pageerror",lambda e:print("ERR",str(e)[:300])); c.route("**/challenges.cloudflare.com/**",lambda r:r.fulfill(body=JS,content_type="text/javascript")); return c,g
+    def enter(g,i,q): g.fill("[name=username]",i); g.fill("[name=password]",q); g.wait_for_selector(".link .cta:not([disabled])"); g.locator(".link .cta").tap()
+    c,g=dev(); g.goto(U); g.wait_for_selector("[name=password]"); g.wait_for_selector(".human > div"); ok("확인 전에는 못 누름",g.locator(".link .cta").is_disabled()); g.wait_for_timeout(500); g.screenshot(path="/tmp/k0.png",scale="css")
+    enter(g,I,"wrong"); g.wait_for_timeout(2500); ok("틀린 비밀번호 거부",g.evaluate(N)==0); g.evaluate("()=>{T0='bad'}"); enter(g,I,"wrong"); g.wait_for_timeout(2500); g.evaluate("()=>{T0='bad'}"); enter(g,I,P); g.wait_for_timeout(3000); ok("사람 확인 실패면 맞는 비밀번호도 거부",g.evaluate(N)==0)
+    g.evaluate("()=>{T0='good'}"); g.evaluate("turnstile.reset()"); g.wait_for_timeout(800); enter(g," "+I.upper(),P); g.wait_for_timeout(5000); ok("로그인하면 168일",g.evaluate(N)==168); k=g.evaluate("localStorage['1rir-key']")
+    g.goto("about:blank"); g.goto(U); g.wait_for_timeout(3000); ok("다시 열면 그대로",g.locator("[name=password]").count()==0 and g.evaluate(N)==168)
+    g.evaluate("()=>{const s=JSON.parse(localStorage['1rir']);s.sessions=s.sessions.slice(0,3);window.stop();localStorage['1rir']=JSON.stringify(s)}"); g.goto("about:blank"); g.goto(U); g.wait_for_timeout(5000); ok("기기에서 사라진 기록은 다시 받음",g.evaluate(N)==168)
+    g.evaluate("()=>{localStorage['1rir-key']=localStorage['1rir-key'].slice(0,-3)+'aaa'}"); g.goto("about:blank"); g.goto(U); g.wait_for_timeout(3500); ok("열쇠가 끊기면 다시 로그인, 기록은 그대로",g.locator("[name=password]").count()==1 and g.evaluate(N)==168)
+    c2,h=dev(); h.goto(U); enter(h,I,P); h.wait_for_timeout(5000); ok("기기마다 다른 열쇠",h.evaluate("localStorage['1rir-key']")!=k and h.evaluate(N)==168)
+    c3,h=dev(); h.goto(U); h.wait_for_timeout(1500); h.get_by_text("새로 시작").tap(); h.wait_for_timeout(600); ok("새로 시작",h.locator("[name=password]").count()==0); b.close()

@@ -77,6 +77,7 @@ export async function take(files: File[]): Promise<number> {
 }
 /** 앱을 켤 때 한 번 */
 export async function boot() {
+  if (S.isCut()) { let all; try { const j = await read<string>("state"); if (j) all = JSON.parse(j).sessions; } catch { /* 사본 없음 */ } S.fill(all); }
   try { if (!S.get().sessions.length && !S.get().active) { const j = await read<string>("state"); if (j) { const s = JSON.parse(j); if (s.sessions?.length || s.active) S.set(() => s); } } } catch { /* 사본 없음 */ }
   let t = 0, last = S.get(); const later = () => { if (S.get() === last) return; last = S.get(); clearTimeout(t); t = window.setTimeout(() => { write("state", JSON.stringify(S.get())).catch(() => {}); if (disk.at === "on" || disk.at === "err" || disk.at === "busy") sync(false); }, 900); };
   S.watch(later);

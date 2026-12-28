@@ -7,7 +7,7 @@ import { BASE, lookOf, Btn, Face, Ico, Icon, Move, Pad, Roll, Sheet, Thumb, Toas
 import { Trend } from "./chart";
 import { Count, Peak, Rings, Rise, Splash, burst } from "./fx";
 import { hold } from "./live";
-import { again, carry, inSafari, isLink, join, linkText, same, useCloud } from "./cloud";
+import { again, isLink, join, linkText, login, reached, same, site, useCloud, type Entry } from "./cloud";
 import { canFolder, connect, resume, take, takeText, useDisk } from "./disk";
 import { blob, calendar, card, give } from "./share";
 
@@ -267,7 +267,7 @@ function Settings({ open, close }: { open: boolean; close: () => void }) {
 /** 전체를 파일 하나로. 아이폰은 공유 창에서 "파일에 저장" */
 const saveFile = () => give(new Blob([JSON.stringify(S.get())], { type: "application/json" }), `1RIR_${/iPhone|iPad/.test(navigator.userAgent) ? "아이폰" : "백업"}.json`);
 /** 클립보드에 연결 글이나 기록이 있으면 바로 넣는다 */
-const linkUp = async (t: string) => { const j = await join(t); if (j !== null) toast(j ? `${S.get().sessions.length}일 연결됨` : "열쇠가 달라요"); return j; };
+const linkUp = async (t: string) => { const j = await join(t); if (j !== null) toast(!j ? "열쇠가 달라요" : reached() ? `${S.get().sessions.length}일 불러옴` : "서버에 닿지 않아요. 연결되면 불러올게요"); return j; };
 /** 아이폰에서 링크만 복사하면 글이 아니라 주소로 담기므로 둘 다 읽는다 */
 const clipText = async () => { try { for (const i of await navigator.clipboard.read()) for (const k of ["text/plain", "text/uri-list", "text/html"]) if (i.types.includes(k)) { const s = await (await i.getType(k)).text(); if (s.trim()) return s; } } catch (e) { if ((e as Error).name === "NotAllowedError") throw e; } return navigator.clipboard.readText(); };
 const clip = async () => { try { const t = await clipText(); if ((await linkUp(t)) !== null) return true; const n = await takeText(t); if (n < 0) return false; toast(n ? `${n}일 불러옴` : "이미 있는 기록"); return true; } catch { return false; } };
@@ -275,24 +275,37 @@ const open1 = async (fs: FileList | null) => { if (!fs?.length) return -1; try {
 function Folder() { const d = useDisk(); return <button className={d.at === "on" || d.at === "busy" ? "on" : ""} onClick={async () => { const ok = d.at === "ask" ? await resume() : await connect(); if (ok) toast("폴더에 자동 저장"); }}><Icon n="folder" s={18} />{d.name ?? "맥 폴더"}</button>; }
 /** 내 DB. 연결돼 있으면 다른 기기에서 쓸 연결 글을 복사한다 */
 function Db() { const c = useCloud(), [open, setOpen] = useState(false); return <><button className={c === "off" || c === "key" ? "" : "on"} aria-label={c === "off" ? "DB 연결" : "다른 기기 연결"} onClick={() => setOpen(true)}><Icon n="cloud" s={18} />DB</button><Link open={open} close={() => setOpen(false)} /></>; }
+interface Turnstile { render(el: HTMLElement, o: Record<string, unknown> & { callback: (t: string) => void }): string; reset(id: string): void; remove(id: string): void }
+declare global { interface Window { turnstile?: Turnstile } }
+const turnstile = () => new Promise<Turnstile>((ok, no) => { if (window.turnstile) return ok(window.turnstile); const s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.onload = () => (window.turnstile ? ok(window.turnstile) : no()); s.onerror = () => { s.remove(); no(); }; document.head.append(s); });
 /** 기기 연결. 연결된 쪽은 QR 을 보여 주고, 안 된 쪽은 카메라로 읽거나 글을 붙인다 */
 function Link({ open, close }: { open: boolean; close: () => void }) {
-  const c = useCloud(), on = c !== "off" && c !== "key" && !!linkText(), [cam, setCam] = useState(false), [qr, setQr] = useState(""), [t, setT] = useState(""), vid = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (!open) { setCam(false); setT(""); } }, [open]);
+  const c = useCloud(), on = c !== "off" && c !== "key" && !!linkText(), [cam, setCam] = useState(false), [qr, setQr] = useState(""), [busy, setBusy] = useState(false), human = useRef<string | null>(null), [pass, setPass] = useState<"wait" | "ask" | "ok">("wait"), spot = useRef<HTMLDivElement>(null), wid = useRef<string>(undefined), theme = use((s) => s.settings.theme), vid = useRef<HTMLVideoElement>(null);
+  useEffect(() => { if (!open) setCam(false); }, [open]);
   useEffect(() => { if (open && on) import("qrcode-generator").then(({ default: make }) => { const q = make(0, "M"); q.addData(linkText()!); q.make(); const n = q.getModuleCount(); let d = ""; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; setQr(`${n}|${d}`); }); }, [open, on]);
-  const got = async (x: string) => { setT(x); if (isLink(x)) { if (await linkUp(x)) close(); else setT(""); } else if (x.length > 200) { try { const n = await takeText(x); if (n >= 0) { toast(n ? `${n}일 불러옴` : "이미 있는 기록"); close(); } } catch { toast("연결 링크가 아니에요"); setT(""); } } };
+  const got = async (x: string) => { if (await linkUp(x)) close(); };
+  // 사람 확인(Cloudflare Turnstile). 로그인 창이 열릴 때만 불러온다
+  useEffect(() => { if (!open || on || cam) return; let live = true; human.current = null; setPass("wait");
+    (async () => { try { const key = await site(); if (!live) return; if (!key) { setPass("ok"); return; } const T = await turnstile(); if (!live || !spot.current) return; setPass("ask");
+      wid.current = T.render(spot.current, { sitekey: key, theme: theme === "white" ? "light" : "dark", language: "ko", size: "flexible", callback: (t) => { human.current = t; setPass("ok"); }, "expired-callback": () => { human.current = null; setPass("ask"); }, "error-callback": () => { human.current = null; setPass("ask"); } }); } catch { if (live) toast("서버에 닿지 않아요"); } })();
+    return () => { live = false; if (wid.current) { try { window.turnstile?.remove(wid.current); } catch { /* 이미 없음 */ } wid.current = undefined; } }; }, [open, on, cam, theme]);
+  const enter = async (f: HTMLFormElement) => { const d = new FormData(f); setBusy(true); const r: Entry = await login(String(d.get("username")), String(d.get("password")), human.current).catch(() => "net" as const); setBusy(false);
+    if (r !== "ok") { toast({ pass: "아이디나 비밀번호가 달라요", human: "사람 확인을 다시 해 주세요", net: "서버에 닿지 않아요. 다시 눌러 주세요" }[r]); if (wid.current) { human.current = null; setPass("ask"); window.turnstile?.reset(wid.current); } return; }
+    toast(`${S.get().sessions.length}일 불러옴`); (document.activeElement as HTMLElement | null)?.blur(); close(); };
   useEffect(() => { if (!cam) return; let live = true, s: MediaStream | undefined, timer = 0;
     (async () => { try { const [{ default: scan }, m] = await Promise.all([import("jsqr"), navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } } })]); s = m; if (!live) return m.getTracks().forEach((q) => q.stop()); const v = vid.current!, k = document.createElement("canvas"), g = k.getContext("2d", { willReadFrequently: true })!; v.srcObject = m; await v.play();
       const look = () => { if (!live) return; const w = v.videoWidth, h = v.videoHeight, z = Math.min(w, h); if (z) { k.width = k.height = 640; g.drawImage(v, (w - z) / 2, (h - z) / 2, z, z, 0, 0, 640, 640); const r = scan(g.getImageData(0, 0, 640, 640).data, 640, 640, { inversionAttempts: "attemptBoth" }); if (r && isLink(r.data)) { live = false; setCam(false); got(r.data); return; } } timer = window.setTimeout(look, 140); }; look();
     } catch { if (live) { setCam(false); toast("카메라를 허용해 주세요"); } } })();
     return () => { live = false; clearTimeout(timer); s?.getTracks().forEach((q) => q.stop()); }; }, [cam]); // eslint-disable-line
   const [n, d] = qr.split("|");
-  return <Sheet open={open} close={close}><div className="link">{on ? <><div className="qr" role="img" aria-label="폰 카메라로 비추면 연결되는 QR">{d && <svg viewBox={`-3 -3 ${+n + 6} ${+n + 6}`} shapeRendering="crispEdges"><path d={d} /></svg>}</div><p>폰의 1RIR 에서 이 QR 을 찍으세요</p><Btn className="cta ghost" onClick={() => copy(linkText()!)}><Icon n="copy" s={22} />링크 복사</Btn></>
-    : cam ? <div className="cam"><video ref={vid} playsInline muted /><i /></div> : <><Btn className="cta" onClick={() => setCam(true)}><Icon n="qr" s={24} />맥의 QR 찍기</Btn><textarea value={t} onChange={(e) => got(e.target.value)} placeholder="또는 여기를 길게 눌러 링크 붙여넣기" aria-label="연결 링크" spellCheck={false} rows={2} /></>}</div></Sheet>;
+  return <Sheet open={open} close={close}><div className="link">{on ? <><div className="qr" role="img" aria-label="폰 카메라로 비추면 연결되는 QR">{d && <svg viewBox={`-3 -3 ${+n + 6} ${+n + 6}`} shapeRendering="crispEdges"><path d={d} /></svg>}</div><p>다른 기기의 로그인 화면에서 QR 을 누르고 찍으세요</p><Btn className="cta ghost" onClick={() => copy(linkText()!)}><Icon n="copy" s={22} />링크 복사</Btn></>
+    : cam ? <div className="cam"><video ref={vid} playsInline muted /><i /></div> : <form onSubmit={(e) => { e.preventDefault(); enter(e.currentTarget); }}><h2>내 기록 불러오기</h2><input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="아이디" aria-label="아이디" required /><input name="password" type="password" autoComplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required /><div ref={spot} className="human" /><button className="cta" disabled={busy || pass !== "ok"}>{busy ? "불러오는 중" : pass === "ask" ? "사람 확인 중" : "로그인"}</button><div className="alt"><button type="button" onClick={() => setCam(true)}><Icon n="qr" s={18} />QR</button><button type="button" onClick={close}>새로 시작</button></div></form>}</div></Sheet>;
 }
 /** 폴더 저장 상태. 눌러야 이어질 때만 깜빡인다 */
 function Saved() { return <><SavedDb /><SavedDisk /></>; }
-function SavedDb() { const c = useCloud(); if (c === "off") return null; return <Ico n="cloud" className={`saved ${c === "on" ? "" : c === "busy" ? "busy" : "ask"}`} label={{ on: "DB에 저장됨", busy: "DB에 저장하는 중", wait: "DB에 아직 못 올림, 다시 시도", key: "DB 열쇠가 다름" }[c]} s={22} onClick={async () => { await again(); toast(c === "key" ? "열쇠가 달라요" : navigator.onLine ? "저장됨" : "연결되면 올릴게요"); }} />; }
+/** 로그인 창을 여는 손잡이 */
+let ask = () => {};
+function SavedDb() { const c = useCloud(); if (c === "off") return null; return <Ico n="cloud" className={`saved ${c === "on" ? "" : c === "busy" ? "busy" : "ask"}`} label={{ on: "DB에 저장됨", busy: "DB에 저장하는 중", wait: "DB에 아직 못 올림, 다시 시도", key: "DB 열쇠가 다름" }[c]} s={22} onClick={async () => { if (c === "key") return ask(); await again(); toast( navigator.onLine ? "저장됨" : "연결되면 올릴게요"); }} />; }
 function SavedDisk() { const d = useDisk(); if (d.at === "none") return null; return <Ico n={d.at === "ask" || d.at === "err" ? "folder" : "check"} className={`saved ${d.at}`} label={d.at === "ask" ? `${d.name} 폴더에 다시 연결` : d.at === "err" ? "폴더에 저장하지 못함, 다시 시도" : `${d.name} 폴더에 저장됨`} s={d.at === "ask" || d.at === "err" ? 24 : 18} onClick={() => { if (d.at === "ask" || d.at === "err") resume(); else toast(`${d.name}에 저장됨`); }} />; }
 
 // ── 뼈대 ────────────────────────────
@@ -303,9 +316,10 @@ export default function App() {
   useEffect(() => { navigator.storage?.persist?.().catch(() => {}); }, []);
   // 헬스장에서 인터넷이 끊겨도 보이게 내 루틴의 그림을 미리 받아 둔다
   useEffect(() => { if (!import.meta.env.PROD) return; const t = setTimeout(() => { for (const m of new Set(S.get().routine.flatMap((d) => d.items.map((i) => find(i.ex)?.motion)))) if (m) for (const d of ["still", "thumb"]) fetch(`${BASE}${d}/${look}/${m}.webp`).catch(() => {}); }, 4000); return () => clearTimeout(t); }, [look]);
-  const [tab, setTab] = useState<"list" | undefined>(), [hint, setHint] = useState(false), [link, setLink] = useState(false);
+  const [tab, setTab] = useState<"list" | undefined>(), [link, setLink] = useState(() => { const s = S.get(); return !s.sessions.length && !s.active && !linkText() && !location.hash; });
+  const cloud = useCloud(); ask = () => setLink(true); useEffect(() => { if (cloud === "key") { toast("다시 로그인해 주세요"); setLink(true); } }, [cloud]);
   // 기록이 붙은 주소로 열면 바로 넣고 달력을 보여 준다
-  useEffect(() => { const go = async () => { if (location.hash.startsWith("#k=")) { const h = location.hash; if (!inSafari) history.replaceState(null, "", location.pathname); if (same(h)) return; if (await linkUp(h)) { carry(); if (inSafari) setHint(true); else { setTab("list"); setPage("log"); } } return; } if (!location.hash.startsWith("#r=")) return; const h = location.hash; history.replaceState(null, "", location.pathname); try { const n = await takeText(h); toast(n > 0 ? `${n}일 불러옴` : "이미 있는 기록"); setTab("list"); setPage("log"); } catch { toast("링크가 잘렸어요"); } }; go(); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
+  useEffect(() => { const go = async () => { if (location.hash.startsWith("#k=")) { const h = location.hash; history.replaceState(null, "", location.pathname); if (same(h)) return; if (await linkUp(h)) { setTab("list"); setPage("log"); } return; } if (!location.hash.startsWith("#r=")) return; const h = location.hash; history.replaceState(null, "", location.pathname); try { const n = await takeText(h); toast(n > 0 ? `${n}일 불러옴` : "이미 있는 기록"); setTab("list"); setPage("log"); } catch { toast("링크가 잘렸어요"); } }; go(); addEventListener("hashchange", go); return () => removeEventListener("hashchange", go); }, []);
   /** 화면을 덮고 지나가는 전환. 가려진 사이에 화면을 바꾼다 */
   const cut = (t: string, f: () => void) => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return f(); const k = Date.now(); setWipe({ t, k }); setTimeout(f, 560); setTimeout(() => setWipe((w) => (w?.k === k ? null : w)), 1350); };
   const adding = (f: (e: Exercise) => void) => setLib(() => f);
@@ -316,13 +330,13 @@ export default function App() {
     {page === "work" && active ? <Workout leave={() => { setAt(S.get().active?.day || at); setPage("home"); }} view={setFocus} add={() => adding((e) => S.insert(e))} done={(s) => { if (s) cut(`${big(S.volume(s))}`, () => { setFin({ s, fresh: true }); home(); }); else home(); }} />
       : page === "log" ? <Log first={tab} back={() => { setTab(undefined); home(); }} one={(s) => setFin({ s, fresh: false })} />
         : page === "edit" ? <Edit id={at} back={() => { if (!S.get().routine.find((d) => d.id === at)?.items.length) setAt(S.today(S.get()).id); setPage("home"); }} view={setFocus} add={() => adding((e) => S.editRoutine(at, (l) => [...l, newItem(e)]))} />
-          : <Home at={at} setAt={setAt} edit={(id) => { setAt(id); setPage("edit"); }} start={start} log={() => setPage("log")} gear={() => setConf(true)} load={async () => { if (await clip()) { setTab("list"); setPage("log"); } else setLink(true); }} />}
+          : <Home at={at} setAt={setAt} edit={(id) => { setAt(id); setPage("edit"); }} start={start} log={() => setPage("log")} gear={() => setConf(true)} load={() => setLink(true)} />}
     {fin?.fresh ? <Done s={fin.s} close={() => setFin(null)} edit={() => setFin({ ...fin, fresh: false, open: true })} /> : fin && <Record key={fin.s.id} id={fin.s.id} open={fin.open} close={() => setFin(null)} pick={adding} />}
     {focus && <Viewer key={focus.id + (focus.uid ?? "")} f={focus} close={() => setFocus(null)} />}
     <Ready day={ready} close={() => setReady(null)} go={(c, sore) => { const d = ready!; setReady(null); cut(d.name, () => { S.begin(d, c, sore); setPage("work"); }); }} />
     <Library open={!!lib} close={() => setLib(null)} pick={pick} /><Settings open={conf} close={() => setConf(false)} />
     {wipe && <div className="wipe" key={wipe.k} aria-hidden><s /><s /><s /><b>{[...wipe.t].map((c, i) => <span key={i} style={css({ "--i": i })}>{c === " " ? "\u00a0" : c}</span>)}</b></div>}
-    <Link open={link} close={() => setLink(false)} /><Sheet open={hint} close={() => setHint(false)}><div className="link"><span className="okd"><Icon n="check" s={44} w={3} /></span><h2>{S.get().sessions.length}일 연결됨</h2><p>공유 <Icon n="share2" s={22} /> 를 누르고 <b>홈 화면에 추가</b></p></div></Sheet>
+    <Link open={link} close={() => setLink(false)} />
     <Toast /><Splash />
   </div>;
 }
