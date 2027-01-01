@@ -18,13 +18,12 @@ export function picture(s: Session, light: boolean, tint: boolean): Promise<{ ur
 }
 /** 모서리가 둥근 네모 */
 const box = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, c: string) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-/** 1080×1920. 그날 쓴 근육이 켜진 몸이 지난번과 견준 고리 위에 서고, 아래에 종목마다 늘어 온 선을 그린다 */
+/** 1080×1920. 지난번과 견준 고리를 크게 놓고, 아래에 종목마다 늘어 온 선을 그린다 */
 async function card(s: Session, light: boolean, tint: boolean): Promise<HTMLCanvasElement> {
   const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d")!, all = get().sessions;
   const ink = light ? "#000" : "#fff", dim = light ? "#77777d" : "#8f8f95", tile = light ? "#f1f1f4" : "#151517", tone = light ? ["#ff4d2a", "#8fc400", "#7d76f0"] : TONE, nick = get().settings.nick, look = lookOf({ theme: light ? "white" : "black", tint });
   const unit = get().settings.unit, kg = volume(s), reps = s.ex.reduce((a, x) => a + work(x).reduce((b, q) => b + (q.reps ?? 0), 0), 0), total = Math.round(kg ? +show(kg) : reps).toLocaleString("en-US"), names = s.ex.map((x) => find(x.ex)?.name ?? "").join(""), q = score(s, all);
   await Promise.all([document.fonts.load(`850 100px ${N}`, "0123456789,%+-kglb"), document.fonts.load(`700 40px ${F}`, names + s.name + nick + NAMES3.join("") + "첫기록맨몸회지난번보다" + dateOf(s.start)), document.fonts.load(`600 40px ${F}`, names + dateOf(s.start))]).catch(() => {});
-  const motions = s.ex.map((x) => find(x.ex)?.motion).filter((m): m is string => !!m);
   const pics = await Promise.all(s.ex.slice(0, 12).map((x) => new Promise<HTMLImageElement | null>((ok) => { const m = find(x.ex)?.motion; if (!m) return ok(null); const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = `${import.meta.env.BASE_URL}thumb/${look}/${m}.webp`; })));
   g.fillStyle = light ? "#fff" : "#000"; g.fillRect(0, 0, W, H);
   const text = (t: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = "left") => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); return g.measureText(t).width; };
@@ -32,11 +31,10 @@ async function card(s: Session, light: boolean, tint: boolean): Promise<HTMLCanv
   text(dateOf(s.start), 72, 112, `600 36px ${F}`, dim); text(s.name, W - 72, 112, `700 36px ${F}`, ink, "right");
   let size = 330; const num = (px: number) => `850 ${px}px ${N}`; g.letterSpacing = "-0.045em"; g.font = num(size); while (g.measureText(total).width > 860 && size > 120) g.font = num(size -= 4);
   const by = 160 + size * 0.74, tw = g.measureText(total).width; text(total, 62, by, num(size), ink); g.letterSpacing = "0px"; text(kg ? unit : "회", 62 + tw + 14, by, `800 60px ${F}`, dim);
-  // 고리와 몸
-  const RS = 1180, cy = 1010, ak = [s.id, s.mod ?? s.end, light, ...q.fill.map((v) => v.toFixed(3))].join(), art = arts.get(ak) ?? (await shot(q.fill, light, 1000, 6000, 160, { tilt: 1.02 })) ?? flat(q.fill, light, 1000); if (!arts.has(ak)) { arts.set(ak, art); if (arts.size > 4) arts.delete(arts.keys().next().value!); }
+  // 고리. 완료 화면과 같은 각도
+  const RS = 980, cy = 850, ak = [s.id, s.mod ?? s.end, light, ...q.fill.map((v) => v.toFixed(3))].join(), art = arts.get(ak) ?? (await shot(q.fill, light, 1000, 6000, 160)) ?? flat(q.fill, light, 1000); if (!arts.has(ak)) { arts.set(ak, art); if (arts.size > 4) arts.delete(arts.keys().next().value!); }
   const soft = document.createElement("canvas"); soft.width = soft.height = RS; const h = soft.getContext("2d")!; h.drawImage(art, 0, 0, RS, RS); const fade = h.createRadialGradient(RS / 2, RS / 2, RS * 0.435, RS / 2, RS / 2, RS * 0.5); fade.addColorStop(0, "#000"); fade.addColorStop(1, "transparent"); h.globalCompositeOperation = "destination-in"; h.fillStyle = fade; h.fillRect(0, 0, RS, RS);
-  g.drawImage(soft, (W - RS) / 2, cy - RS / 2, RS, RS);
-  try { const { figure } = await import("./live/figure.js"), [a, b] = figure(motions, look, 760, 900); g.drawImage(b, 470, 330, 608, 720); g.drawImage(a, 40, 330, 760, 900); } catch { /* 3D 를 못 쓰는 기기는 고리만 */ }
+  g.save(); g.globalCompositeOperation = light ? "multiply" : "lighten"; g.drawImage(soft, (W - RS) / 2, cy - RS / 2, RS, RS); g.restore();
   // 지난번과 견준 셋
   const y1 = 1240; NAMES3.forEach((t, k) => { const x = 72 + k * 318, v = q.rate[k]; box(g, x, y1, 300, 128, 34, tile); box(g, x + 26, y1 + 28, 24, 24, 8, tone[k]); text(t, x + 62, y1 + 50, `650 30px ${F}`, dim); text(v === null ? "첫 기록" : `${Math.round(v * 100)}%`, x + 26, y1 + 106, v === null ? `750 40px ${F}` : num(52), ink); });
   // 종목마다 늘어 온 선
