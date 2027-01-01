@@ -1,18 +1,18 @@
 import { useMemo, useState } from "react";
-import { points, stim, work, FULL, type Point } from "./stats";
+import { points, stim, work, type Point } from "./stats";
 import { bodyOf } from "./body";
 import { dateOf, find, show, use } from "./store";
 import { Icon, Thumb, css } from "./ui";
 import type { Session, SessionEx } from "./coach";
-import { TONE } from "./ring3d";
+import { DEEP, TONE } from "./ring3d";
 
 type M = "kg" | "one" | "vol" | "idx";
 const TAB: [M, string][] = [["kg", "무게"], ["one", "1RM"], ["vol", "볼륨"], ["idx", "근성장"]];
 const day = (t: number) => dateOf(t).slice(5, -2);
-/** 고리 하나. 지난번의 120% 면 가득 찬다 */
+/** 고리 하나. 지난번만큼이면 한 바퀴, 넘친 만큼은 진한 색으로 더 돈다 */
 function Gauge({ t, rate, c, i }: { t: string; rate: number | null; c: string; i: number }) {
-  const v = Math.min(1, (rate ?? 1) / FULL), L = 2 * Math.PI * 41;
-  return <div className="gauge"><svg viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="41" /><circle cx="50" cy="50" r="41" className="on" style={css({ stroke: c, strokeDasharray: `${v * L} ${L}`, "--l": v * L, "--i": i })} /></svg><b>{rate === null ? "–" : <>{Math.round(rate * 100)}<small>%</small></>}</b><span>{t}</span></div>;
+  const r = rate ?? 1, v = Math.min(1, r), L = 2 * Math.PI * 41, w = Math.max(0, Math.min(1, r - 1)), arc = (q: number, d: number, k: string) => <circle cx="50" cy="50" r="41" className="on" style={css({ stroke: k, strokeDasharray: `${q * L} ${L}`, "--l": q * L, "--i": i + d })} />;
+  return <div className="gauge"><svg viewBox="0 0 100 100" aria-hidden><circle cx="50" cy="50" r="41" />{arc(v, 0, c)}{w > 0.004 && arc(w, 5, DEEP[TONE.indexOf(c)])}</svg><b>{rate === null ? "–" : <>{Math.round(rate * 100)}<small>%</small></>}</b><span>{t}</span></div>;
 }
 /** 세트마다 동그라미 하나. 무거울수록 크고, 안의 숫자가 횟수 */
 const Dots = ({ x, max, on }: { x: SessionEx; max: number; on?: boolean }) => <div className={`balls ${on ? "on" : ""}`}>{work(x).map((q, k) => <span key={k}><i style={{ width: 26 + 28 * Math.sqrt((q.kg || max) / (max || 1)), height: 26 + 28 * Math.sqrt((q.kg || max) / (max || 1)) }}>{q.reps}</i><small>{q.kg ? show(q.kg) : ""}</small></span>)}</div>;
@@ -27,7 +27,7 @@ export function Stat({ ex, sessions, at, close }: { ex: string; sessions: Sessio
   const cells: [string, string, string][] = [[body ? "최다 횟수" : "최고 1RM", body ? `${Math.round(top.one)}회` : `${show(top.one)}${unit}`, day(top.at)], ...(bare ? [] : [["최고 무게", `${show(heavy.kg)}${unit}`, `${heavy.reps}회`] as [string, string, string]]), ["유효 반복", `${work(now.x).reduce((a, q) => a + stim(q), 0)}회`, old ? `지난번 ${work(old.x).reduce((a, q) => a + stim(q), 0)}회` : ""], ["지금까지", `${all.length}번`, `${all.reduce((a, p) => a + work(p.x).length, 0)}세트`]];
   return <div className="stat"><header><Thumb e={e} size={72} /><div><h2>{e?.name}</h2><p>{dateOf(now.at)}{old ? ` · ${gap}일 만에` : ""}</p></div></header>
     <div className="duel"><div className="was"><span>지난번</span><b>{old ? (old.kg ? <>{show(old.kg)}<small>{unit}</small></> : <>{old.reps}<small>회</small></>) : "–"}</b><em>{old?.kg ? `${old.reps}회` : ""}</em></div><Icon n="next" s={26} w={2.6} /><div><span>이번</span><b>{now.kg ? <>{show(now.kg)}<small>{unit}</small></> : <>{now.reps}<small>회</small></>}</b><em>{now.kg ? `${now.reps}회` : ""}</em></div></div>
-    <div className="gauges"><Gauge t="볼륨" rate={body ? r((p) => work(p.x).reduce((a, q) => a + (q.reps ?? 0), 0)) : r((p) => p.vol)} c={TONE[0]} i={0} /><Gauge t="근성장" rate={r((p) => p.eff)} c={TONE[1]} i={1} /><Gauge t="힘" rate={r((p) => p.one)} c={TONE[2]} i={2} /></div>
+    <div className="gauges"><Gauge t="볼륨" rate={body ? r((p) => work(p.x).reduce((a, q) => a + (q.reps ?? 0), 0)) : r((p) => p.vol)} c={TONE[0]} i={0} /><Gauge t="근성장" rate={r((p) => p.eff)} c={TONE[1]} i={1} /><Gauge t="스트렝스" rate={r((p) => p.one)} c={TONE[2]} i={2} /></div>
     <div className="seg">{TAB.filter(([z]) => (z !== "kg" || !bare) && (z !== "vol" || !body)).map(([z, t]) => <button key={z} aria-pressed={z === m} className={z === m ? "on" : ""} onClick={() => setM(z)}>{z === "one" && body ? "횟수" : t}</button>)}</div>
     <svg className="curve" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${e?.name} ${TAB.find((z) => z[0] === m)![1]} 변화`} key={m + from}>
       <defs><linearGradient id="under" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={C} stopOpacity=".3" /><stop offset="1" stopColor={C} stopOpacity="0" /></linearGradient></defs>

@@ -26,17 +26,16 @@ export function before(s: Session, sessions: Session[]): Session | null {
   const old = sessions.filter((q) => q.id !== s.id && q.start < s.start).sort((a, b) => b.start - a.start), ids = new Set(s.ex.map((x) => x.ex));
   return (s.day && s.day !== "free" ? old.find((q) => q.day === s.day) : undefined) ?? old.find((q) => q.ex.filter((x) => ids.has(x.ex)).length * 2 > Math.max(ids.size, q.ex.length)) ?? null;
 }
-export const FULL = 1.2;
-export interface Score { /** 지난번의 몇 배인지 [볼륨, 근성장, 힘]. 견줄 것이 없으면 null */ rate: [number | null, number | null, number | null]; /** 고리가 찬 정도. 120% 면 가득 */ fill: [number, number, number]; prev: Session | null }
-export const NAMES3 = ["볼륨", "근성장", "힘"] as const;
+export interface Score { /** 지난번의 몇 배인지 [볼륨, 근성장, 스트렝스]. 견줄 것이 없으면 null */ rate: [number | null, number | null, number | null]; /** 고리가 찬 정도. 1 이면 한 바퀴, 넘으면 넘친 만큼 더 돈다 */ fill: [number, number, number]; prev: Session | null }
+export const NAMES3 = ["볼륨", "근성장", "스트렝스"] as const;
 export function score(s: Session, sessions: Session[]): Score {
   const prev = before(s, sessions), old = sessions.filter((q) => q.id !== s.id && q.start < s.start).sort((a, b) => b.start - a.start);
   const last = (ex: string) => prev?.ex.find((x) => x.ex === ex && work(x).length) ?? old.flatMap((q) => q.ex).find((x) => x.ex === ex && work(x).length);
   const pairs = s.ex.map((x) => [x, last(x.ex)] as const).filter((p): p is readonly [SessionEx, SessionEx] => !!p[1] && work(p[0]).length > 0);
-  if (!pairs.length) return { rate: [null, null, null], fill: [1 / FULL, 1 / FULL, 1 / FULL], prev };
+  if (!pairs.length) return { rate: [null, null, null], fill: [1, 1, 1], prev };
   const load = (x: SessionEx) => volumeOf(x) || work(x).reduce((a, q) => a + (q.reps ?? 0), 0) * (find(x.ex)?.mult ?? 1), sum = (l: readonly SessionEx[]) => l.reduce((a, x) => a + load(x), 0), cap = (v: number) => Math.min(3, v);
   const vol = prev ? sum(s.ex) / (sum(prev.ex) || 1) : sum(pairs.map((p) => p[0])) / (sum(pairs.map((p) => p[1])) || 1);
   // 근성장은 종목마다 견준 뒤 고르게 평균한다. 지난번에 한 종목을 빼먹으면 그만큼 낮아진다
   const grow = pairs.reduce((a, [x, y]) => a + cap(eff(x) / (eff(y) || 1)), 0) / Math.max(pairs.length, prev?.ex.length ?? 0), pow = pairs.reduce((a, [x, y]) => a + cap(one(x) / (one(y) || 1)), 0) / pairs.length;
-  const rate: [number, number, number] = [cap(vol), grow, pow]; return { rate, fill: rate.map((v) => Math.min(1, v / FULL)) as [number, number, number], prev };
+  const rate: [number, number, number] = [cap(vol), grow, pow]; return { rate, fill: rate, prev };
 }

@@ -1,6 +1,6 @@
 // 모션그래픽 조각들. 색은 고리 셋의 색만 쓴다.
 import { useEffect, useRef, useState } from "react";
-import { REST, Ring3D, TONE } from "./ring3d";
+import { DEEP, REST, Ring3D, TONE } from "./ring3d";
 import { BASE, css } from "./ui";
 import { use } from "./store";
 
@@ -21,7 +21,7 @@ export const Rise = ({ t, d = 0 }: { t: string; d?: number }) => <span className
 export function Rings({ v, play }: { v: number[]; play?: boolean }) {
   const box = useRef<HTMLDivElement>(null), light = use((s) => s.settings.theme === "white"), key = v.map((x) => x.toFixed(3)).join();
   useEffect(() => {
-    const el = box.current!, w = v.map((x) => Math.min(1, x)); let live: Ring3D, fine: Ring3D | null = null, raf = 0, dead = false;
+    const el = box.current!, w = v; let live: Ring3D, fine: Ring3D | null = null, raf = 0, dead = false;
     try { live = new Ring3D(Math.round(Math.min(420, el.clientWidth * 1.15))); } catch { el.replaceChildren(flat(w, light)); return; }
     live.canvas.className = "live"; el.replaceChildren(live.canvas);
     let t0 = 0, spp = 2, last = 0, yaw = 0, tilt = 0, hold: { x: number; y: number } | null = null; const dur = play && !calm() ? 1900 : 0, out = (u: number) => 1 - Math.pow(1 - u, 4);
@@ -46,7 +46,7 @@ export function Rings({ v, play }: { v: number[]; play?: boolean }) {
 /** WebGL 이 없을 때: 납작한 고리 */
 export function flat(v: number[], light: boolean, size = 720) {
   const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d")!; g.lineWidth = size * 0.082;
-  v.forEach((p, k) => { const r = size * (0.44 - k * 0.095); g.strokeStyle = light ? "#eee" : "#1b1b1e"; g.beginPath(); g.arc(size / 2, size / 2, r, 0, 7); g.stroke(); g.strokeStyle = TONE[k]; g.beginPath(); g.arc(size / 2, size / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, p) * Math.PI * 2); g.stroke(); }); return c;
+  v.forEach((p, k) => { const r = size * (0.44 - k * 0.095); g.strokeStyle = light ? "#eee" : "#1b1b1e"; g.beginPath(); g.arc(size / 2, size / 2, r, 0, 7); g.stroke(); g.strokeStyle = TONE[k]; g.beginPath(); g.arc(size / 2, size / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, p) * Math.PI * 2); g.stroke(); if (p > 1.004) { g.strokeStyle = DEEP[k]; g.beginPath(); g.arc(size / 2, size / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, p - 1) * Math.PI * 2); g.stroke(); } }); return c;
 }
 /** 화면 가득 지나가는 최고 기록 */
 export const Peak = ({ t, k }: { t: string; k: number }) => <div className="peak" key={k} aria-live="polite">{TONE.map((h, i) => <s key={i} style={css({ "--i": i, background: h })} />)}<b><Rise t="PR" d={260} /></b><p><Rise t={t} d={420} /></p></div>;
