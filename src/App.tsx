@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FREE, LIBRARY, LOADS, PARTS, newItem, type Day, type Exercise, type Load } from "./data";
 import { activeMs, best, e1rm, past, review, suggest, DAY, type Call, type Feel, type Kind, type Session, type SetLog } from "./coach";
 import * as S from "./store";
+import { headline, judge } from "./judge";
+import { added, bodyNow, loadOf } from "./body";
 import { find, show, use, set } from "./store";
 import { BASE, lookOf, Btn, Face, Ico, Icon, Move, Pad, Roll, Sheet, Thumb, Toast, beep, copy, css, exName, toast, unlock } from "./ui";
 import { Trend } from "./chart";
@@ -77,7 +79,7 @@ function Edit({ id, back, view, add }: { id: string; back: () => void; view: (f:
 
 // ── 운동: 한 화면에 한 종목. 아래로 내리면 다음 ────────────────
 function Row({ q, n, x, e, on, unit, near, tick, pad }: { near?: boolean; q: SetLog; n: number; x: number; e: Exercise; on: boolean; unit: string; tick: () => void; pad: (f: "kg" | "reps") => void }) {
-  const kg = q.kg ?? q.hint?.kg ?? null, reps = q.reps ?? q.hint?.reps ?? q.lo, body = e.load === "body";
+  const raw = q.kg ?? q.hint?.kg ?? null, kg = raw && bodyNow(e.id) ? added({ ex: e.id, bw: bodyNow(e.id) }, raw) : raw, reps = q.reps ?? q.hint?.reps ?? q.lo, body = e.load === "body";
   return <div className={`set ${q.done ? "done" : ""} ${on ? "now" : ""}`} data-set={`${x}.${n}`}>
     <span className="tag">{KIND[q.kind]}{on && q.kind !== "w" && <small>{q.rir} RIR</small>}</span>
     <button className={`cell ${kg === null || (body && !kg) ? "word" : ""}`} aria-label="중량" onClick={() => pad("kg")}>{body && !kg ? "맨몸" : kg === null ? KG[q.kind] : <>{near && !q.done && q.kg === null && <em>≈</em>}<b key={kg}>{show(kg)}</b><small>{unit}</small></>}</button>
@@ -98,13 +100,13 @@ function Workout({ leave, done, view, add }: { leave: () => void; done: (s: Sess
   const scroll = () => { const p = page.current!, y = p.scrollTop + p.clientHeight * 0.45; let k = 0; [...p.children].forEach((c, n) => { if ((c as HTMLElement).offsetTop <= y) k = n; }); if (k !== cur) { setCur(k); setMore(false); } };
   const log = (x: number, n: number, kg: number) => {
     const q = S.get().active!.ex[x].sets[n], reps = q.reps ?? q.hint?.reps ?? q.lo;
-    S.setKg(x, n, kg); S.editSet(x, n, { done: true, kg, reps }); if (q.kind === "t" && kg > 0) S.guessMain(x, kg, reps, q.rir);
+    S.setKg(x, n, kg); S.check(x, n, kg, reps); if (q.kind === "t" && kg > 0) S.guessMain(x, kg, reps, q.rir);
     navigator.vibrate?.(14); S.rest(g.rest[q.kind]);
-    const X = S.get().active!.ex[x], e = find(X.ex)!, gain = Math.round(+show(kg * reps * e.mult)), dot = page.current?.querySelector(`[data-set="${x}.${n}"] .tick`) ?? null;
+    const X = S.get().active!.ex[x], e = find(X.ex)!, gain = Math.round(+show(loadOf(X, kg) * reps * e.mult)), dot = page.current?.querySelector(`[data-set="${x}.${n}"] .tick`) ?? null;
     burst(dot, { note: gain ? `+${gain.toLocaleString("en-US")}` : `${reps}회` });
-    if (q.kind !== "w" && kg > 0 && !hit.current.has(X.uid)) { const old = Math.max(0, ...past(S.get().sessions, X.ex, true).map((h) => best(h.x))); if (old && e1rm(kg, reps, q.rir) > old * 1.001) { hit.current.add(X.uid); const k = Date.now(); setTimeout(() => setPeak({ t: `${show(kg)}${g.unit} × ${reps}`, k }), 420); setTimeout(() => setPeak((p) => (p?.k === k ? null : p)), 2300); } }
+    if (q.kind !== "w" && loadOf(X, kg) > 0 && !hit.current.has(X.uid)) { const old = Math.max(0, ...past(S.get().sessions, X.ex, true).map((h) => best(h.x))); if (old && e1rm(loadOf(X, kg), reps, q.rir) > old * 1.001) { hit.current.add(X.uid); const k = Date.now(); setTimeout(() => setPeak({ t: kg ? `${show(kg)}${g.unit} × ${reps}` : `${reps}회`, k }), 420); setTimeout(() => setPeak((p) => (p?.k === k ? null : p)), 2300); } }
   };
-  const tick = (x: number, n: number) => { unlock(); const X = a.ex[x], q = X.sets[n], e = find(X.ex)!; if (q.done) return S.editSet(x, n, { done: false }); const kg = q.kg ?? q.hint?.kg ?? (e.load === "body" ? 0 : null); if (kg === null) return setPad({ x, s: n, f: "kg", go: true }); log(x, n, kg); };
+  const tick = (x: number, n: number) => { unlock(); const X = a.ex[x], q = X.sets[n], e = find(X.ex)!; if (q.done) return S.editSet(x, n, { done: false, at: undefined, gap: undefined, due: undefined }); const kg = q.kg ?? q.hint?.kg ?? (e.load === "body" ? 0 : null); if (kg === null) return setPad({ x, s: n, f: "kg", go: true }); log(x, n, kg); };
   const feel = (x: number, f: Feel) => { S.feel(x, f); const ex = S.get().active!.ex, n = ex.findIndex((q, k) => k > x && !closed(q)); glide(n >= 0 ? n : first(), 380); };
   const P = pad && a.ex[pad.x]?.sets[pad.s], pe = pad && a.ex[pad.x] && find(a.ex[pad.x].ex);
   return <main className={`page work ${a.paused ? "halt" : ""}`}>
@@ -135,11 +137,19 @@ function Workout({ leave, done, view, add }: { leave: () => void; done: (s: Sess
 }
 
 // ── 완료: 고리 셋, 총 kg, 한 종목 ───────────────────
+/** 공유하기 전에 오늘 운동을 되짚는다. 종목마다 한 일과 다음에 할 일 한 줄씩 */
+const MARK = { up: "up", push: "up", rest: "clock", down: "down", stop: "x", good: "check" } as const;
+function Talk({ s, back, share }: { s: Session; back: () => void; share: () => void }) {
+  const st = use((q) => q), u = st.settings.unit, a = useMemo(() => judge(s, st.sessions, (id) => find(id), (kg) => `${show(kg)}${u}`), [s, st.sessions, u]);
+  return <main className="page talk"><header className="top"><Ico n="back" label="뒤로" s={26} onClick={back} /><span /></header>
+    <div className="body"><h1>{headline(a)}</h1>{a.map((q, k) => <div className={`say ${q.tone}`} key={q.ex + k} style={css({ "--i": k })}><Thumb e={find(q.ex)} size={56} /><div><b>{exName(q.ex)}</b>{q.to !== undefined && q.from !== undefined && Number.isInteger(+show(Math.abs(q.to - q.from))) && <em>{q.to > q.from ? "+" : "-"}{show(Math.abs(q.to - q.from))}{u}</em>}<p>{q.line}</p><strong><Icon n={MARK[q.tone]} s={17} w={2.8} />{q.todo}</strong></div></div>)}</div>
+    <nav className="dock"><i /><Btn className="go" label="공유 이미지 보기" onClick={share}><Icon n="share" s={34} w={2.2} /></Btn><i /></nav></main>;
+}
 function Done({ s, close, edit }: { s: Session; close: () => void; edit: () => void }) {
-  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(0), [look, setLook] = useState(false), [stat, setStat] = useState<string | null>(null), q3 = useMemo(() => score(s, st.sessions), [s, st.sessions]);
+  const st = use((q) => q), v = S.volume(s), [n, setN] = useState(0), [look, setLook] = useState(false), [talk, setTalk] = useState(false), [stat, setStat] = useState<string | null>(null), q3 = useMemo(() => score(s, st.sessions), [s, st.sessions]);
   // 축하 움직임이 끝나면 공유 이미지를 미리 만들어 둔다
   useEffect(() => { const t = setTimeout(() => { const q = S.get().settings; picture(s, q.theme === "white", !!q.tint).catch(() => {}); }, 3200); return () => clearTimeout(t); }, [s]);
-  const calls = useMemo(() => Object.fromEntries(review(s, st.sessions, (id) => find(id), S.coachingOn(st)).filter((q) => q.to !== undefined && q.from !== undefined && q.to !== q.from).map((q) => [q.ex, { dir: q.to! > q.from! ? "up" : "down", from: q.from!, to: q.to!, why: "" } as Call])), [s]); // eslint-disable-line
+  const calls = useMemo(() => Object.fromEntries(judge(s, st.sessions, (id) => find(id), String).filter((q) => q.to !== undefined && q.from !== undefined).map((q) => [q.ex, { dir: q.to! > q.from! ? "up" : "down", from: q.from!, to: q.to!, why: "" } as Call])), [s]); // eslint-disable-line
   const mid = useRef<HTMLDivElement>(null); useEffect(() => { const t = setTimeout(() => setN(v), 700), u = setTimeout(() => burst(mid.current, { far: 200, n: 36 }), 1700); return () => { clearTimeout(t); clearTimeout(u); }; }, [v]);
   return <main className="page fin"><header className="top"><Ico n="x" label="닫기" s={26} onClick={close} /><span />{!canFolder && <Ico n="save" label="맥으로 보낼 파일 저장" s={24} onClick={saveFile} />}<Ico n="pen" label="기록 수정" s={24} onClick={edit} /></header>
     <div className="body">
@@ -149,8 +159,8 @@ function Done({ s, close, edit }: { s: Session; close: () => void; edit: () => v
       <p className="versus">{q3.prev ? `${S.dateOf(q3.prev.start)} ${q3.prev.name}보다` : q3.rate[0] === null ? "" : "종목마다 지난번보다"}</p>
       {s.ex.map((x, k) => <Btn className="did" label={`${exName(x.ex)} 비교 보기`} key={x.uid} style={css({ "--i": k })} onClick={() => setStat(x.ex)}><Thumb e={find(x.ex)} size={52} /><b>{exName(x.ex)}</b><Arrow c={calls[x.ex]} /><span>{S.bestText(x)}</span><Icon n="next" s={16} w={2.6} /></Btn>)}
     </div>
-    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="공유 이미지 보기" onClick={() => setLook(true)}><Icon n="share" s={34} w={2.2} /></Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
-    {look && <Preview s={s} close={() => setLook(false)} />}<Sheet open={!!stat} close={() => setStat(null)} tall>{stat && <div className="scroll"><Stat ex={stat} sessions={st.sessions} at={s.id} close={() => setStat(null)} /></div>}</Sheet>
+    <nav className="dock"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Btn className="go" label="오늘 운동 피드백 보기" onClick={() => setTalk(true)}><Icon n="next" s={40} w={2.6} /></Btn><Ico n="check" label="닫기" s={28} onClick={close} /></nav>
+    {talk && <Talk s={s} back={() => setTalk(false)} share={() => setLook(true)} />}{look && <Preview s={s} close={() => setLook(false)} />}<Sheet open={!!stat} close={() => setStat(null)} tall>{stat && <div className="scroll"><Stat ex={stat} sessions={st.sessions} at={s.id} close={() => setStat(null)} /></div>}</Sheet>
   </main>;
 }
 /** 이름 옆의 작은 선. 누르면 자세한 그래프가 열린다는 표시이기도 하다 */
@@ -192,7 +202,7 @@ function Record({ id, open, close, pick }: { id: string; open?: boolean; close: 
     <Sheet open={bin} close={() => setBin(false)}><Btn className="cta" label="이 기록 삭제" onClick={() => { S.removeSession(id); toast("삭제됨"); }}><Icon n="trash" s={24} />{S.dateOf(s.start).slice(5)} 삭제</Btn></Sheet>
   </main>;
 }
-const Foot = ({ s }: { s: Session }) => { const [look, setLook] = useState(false); return <><nav className="dock slim"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Ico n="share" label="공유 이미지 보기" s={26} onClick={() => setLook(true)} /></nav>{look && <Preview s={s} close={() => setLook(false)} />}</>; };
+const Foot = ({ s }: { s: Session }) => { const [look, setLook] = useState(false), [talk, setTalk] = useState(false); return <><nav className="dock slim"><Ico n="copy" label="글로 복사" s={26} onClick={() => copy(S.toText(s))} /><Ico n="share" label="공유 이미지 보기" s={26} onClick={() => (s.ref ? setLook : setTalk)(true)} /></nav>{talk && <Talk s={s} back={() => setTalk(false)} share={() => setLook(true)} />}{look && <Preview s={s} close={() => setLook(false)} />}</>; };
 
 /** 달력: 운동한 날은 찬 동그라미. 누르면 그날 기록 */
 function Month({ ss, one }: { ss: Session[]; one: (s: Session) => void }) {
@@ -255,12 +265,12 @@ function Library({ open, close, pick }: { open: boolean; close: () => void; pick
     <div className="scroll grid"><Btn className="new" label="새 운동 만들기" onClick={() => setMake(true)}><span><Icon n="plus" s={34} /></span><b>{q}</b></Btn>{list.map((e) => <Btn key={e.id} label={e.name} className={st.ban.includes(e.id) ? "banned" : ""} onClick={() => pick(e)}><Thumb e={e} size={112} /><b>{e.name}</b></Btn>)}</div></>}</Sheet>;
 }
 function Make({ name, done }: { name: string; done: (e: Exercise) => void }) {
-  const [n, setN] = useState(name), [p, setP] = useState("chest"), [k, setK] = useState<Exercise["kind"]>("iso"), [l, setL] = useState<Load>("machine"), [x2, setX2] = useState(false), [step, setStep] = useState(2.5), [m, setM] = useState<string | undefined>();
+  const [n, setN] = useState(name), [p, setP] = useState("chest"), [k, setK] = useState<Exercise["kind"]>("iso"), [l, setL] = useState<Load>("machine"), [x2, setX2] = useState(false), [step, setStep] = useState(5), [m, setM] = useState<string | undefined>();
   return <div className="make"><input className="name" value={n} onChange={(e) => setN(e.target.value)} placeholder="운동 이름" aria-label="운동 이름" maxLength={24} />
     <div className="chips slide">{Object.entries(PARTS).map(([a, v]) => <button key={a} aria-pressed={a === p} className={a === p ? "on" : ""} onClick={() => { setP(a); setM(undefined); }}>{v}</button>)}</div>
     <div className="picks alts">{LIBRARY.filter((e) => e.main === p).map((e) => <Btn key={e.id} label={`${e.name} 동작 쓰기`} className={m === e.motion ? "on" : ""} onClick={() => setM(m === e.motion ? undefined : e.motion)}><Thumb e={e} size={72} /></Btn>)}</div>
     <div className="chips">{(Object.entries(LOADS) as [Load, string][]).map(([a, v]) => <button key={a} aria-pressed={a === l} className={a === l ? "on" : ""} onClick={() => { setL(a); setX2(a === "dumbbell"); }}>{v}</button>)}</div>
-    <div className="chips">{([["compound", "복합"], ["iso", "고립"]] as const).map(([a, v]) => <button key={a} className={k === a ? "on" : ""} aria-pressed={k === a} onClick={() => setK(a)}>{v}</button>)}<button className={x2 ? "on" : ""} aria-pressed={x2} aria-label="양손 또는 양쪽, 무게 두 배로 계산" onClick={() => setX2(!x2)}>×2</button><span className="step"><Btn label="증량 단위 줄이기" onClick={() => setStep(Math.max(0.5, step - 0.5))}><Icon n="minus" s={16} /></Btn><output>+{step}</output><Btn label="증량 단위 늘리기" onClick={() => setStep(step + 0.5)}><Icon n="plus" s={16} /></Btn></span></div>
+    <div className="chips">{([["compound", "복합"], ["iso", "고립"]] as const).map(([a, v]) => <button key={a} className={k === a ? "on" : ""} aria-pressed={k === a} onClick={() => setK(a)}>{v}</button>)}<button className={x2 ? "on" : ""} aria-pressed={x2} aria-label="양손 또는 양쪽, 무게 두 배로 계산" onClick={() => setX2(!x2)}>×2</button><span className="step"><Btn label="증량 단위 줄이기" onClick={() => setStep(Math.max(1, step - 1))}><Icon n="minus" s={16} /></Btn><output>+{step}</output><Btn label="증량 단위 늘리기" onClick={() => setStep(step + 1)}><Icon n="plus" s={16} /></Btn></span></div>
     <Btn className="cta" label="만들기" disabled={!n.trim()} onClick={() => done(S.custom(n.trim(), p, k, l, x2 ? 2 : 1, step, m))}><Icon n="check" s={30} w={3} /></Btn></div>;
 }
 
@@ -273,7 +283,7 @@ function Settings({ open, close }: { open: boolean; close: () => void }) {
     <Opt n="tint"><div className="looks">{([[false, "흑백"], [true, "컬러"]] as const).map(([c, t]) => <button key={t} aria-label={`자극 부위 ${t}`} aria-pressed={!!g.tint === c} className={!!g.tint === c ? "on" : ""} onClick={() => up({ tint: c })}><img src={`${BASE}still/${lookOf({ theme: g.theme, tint: c })}/cable_fly.webp`} alt="" /><b>{t}</b></button>)}</div></Opt>
     <Opt n="clock"><div className="counts">{KINDS.map((k) => <div key={k}><span>{KIND[k]}</span><div><Btn label={`${KIND[k]} 휴식 줄이기`} onClick={() => up({ rest: { ...g.rest, [k]: Math.max(15, g.rest[k] - 15) } })}><Icon n="minus" s={16} w={2.6} /></Btn><output>{mmss(g.rest[k])}</output><Btn label={`${KIND[k]} 휴식 늘리기`} onClick={() => up({ rest: { ...g.rest, [k]: g.rest[k] + 15 } })}><Icon n="plus" s={16} w={2.6} /></Btn></div></div>)}</div></Opt>
     <Opt n="bell"><div className="remind"><div className="dows">{st.routine.map((d) => <Btn key={d.id} label={`${d.name} 요일 바꾸기`} onClick={() => S.editDay(d.id, { dow: d.dow >= 6 ? -1 : d.dow + 1 })}><b>{D[d.dow] ?? "–"}</b><span>{d.name}</span></Btn>)}</div><div className="pair"><input type="time" aria-label="알림 시각" value={`${two(g.remind.hour)}:${two(g.remind.min)}`} onChange={(e) => { const [h, m] = e.target.value.split(":").map(Number); if (!isNaN(h)) up({ remind: { hour: h, min: m } }); }} /><Btn className="cta" onClick={() => give(new Blob([calendar()], { type: "text/calendar" }), "1RIR.ics")}>캘린더에 추가</Btn></div></div></Opt>
-    <Opt n="name"><input className="nick" value={g.nick} maxLength={16} placeholder="닉네임" aria-label="공유 이미지에 넣을 이름" onChange={(e) => up({ nick: e.target.value })} /></Opt>
+    <Opt n="name"><div className="who"><input className="nick" value={g.nick} maxLength={16} placeholder="닉네임" aria-label="공유 이미지에 넣을 이름" onChange={(e) => up({ nick: e.target.value })} /><label><input inputMode="decimal" placeholder="몸무게" aria-label="몸무게. 풀업과 딥스 계산에 씁니다" defaultValue={g.body ? show(g.body) : ""} key={g.unit} onBlur={(e) => { const v = S.toKg(parseFloat(e.target.value.replace(",", "."))); if (!e.target.value.trim()) return up({ body: undefined }); if (!(v >= 25 && v <= 300)) { e.target.value = g.body ? show(g.body) : ""; return toast("몸무게를 다시 적어 주세요"); } up({ body: Math.round(v * 10) / 10, body0: g.body0 ?? Math.round(v * 10) / 10 }); toast("풀업, 친업, 딥스, 푸시업에 반영돼요"); }} /><span>{g.unit}</span></label></div></Opt>
     {st.ban.length > 0 && <Opt n="ban"><div className="chips">{st.ban.map((b) => <button key={b} aria-label={`${exName(b)} 다시 쓰기`} onClick={() => set((s) => ({ ban: s.ban.filter((q) => q !== b) }))}>{exName(b)}<Icon n="x" s={14} /></button>)}</div></Opt>}
     <Opt n="save"><div className="chips"><Db /><Out done={close} />{canFolder && <Folder />}<button onClick={saveFile}>파일로 저장</button><button onClick={() => file.current?.click()}>불러오기</button><input ref={file} type="file" multiple accept=".json,.txt,.md,.zip,application/json,application/zip,text/plain" hidden onChange={async (e) => { await open1(e.target.files); e.target.value = ""; }} /></div></Opt>
     <Opt n="book"><a className="guide" href={`${BASE}guide.html`}>설명서<Icon n="next" s={18} /></a></Opt></div></Sheet>;

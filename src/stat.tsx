@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { points, stim, work, FULL, type Point } from "./stats";
+import { bodyOf } from "./body";
 import { dateOf, find, show, use } from "./store";
 import { Icon, Thumb, css } from "./ui";
 import type { Session, SessionEx } from "./coach";
@@ -18,16 +19,16 @@ const Dots = ({ x, max, on }: { x: SessionEx; max: number; on?: boolean }) => <d
 
 /** 한 종목: 이번과 지난번, 늘어 온 선, 지표. at 을 주면 그날이 '이번' */
 export function Stat({ ex, sessions, at, close }: { ex: string; sessions: Session[]; at?: string; close: () => void }) {
-  const e = find(ex), unit = use((s) => s.settings.unit), all = useMemo(() => points(sessions, ex), [sessions, ex]), k0 = at ? all.findLastIndex((p) => p.id === at) : all.length - 1, body = all.length > 0 && all.every((p) => !p.kg);
-  const [m, setM] = useState<M>(body ? "one" : "kg"), [pick, setPick] = useState<number | null>(null), k = pick ?? k0, now = all[k] as Point | undefined, old = all[k - 1] as Point | undefined;
+  const e = find(ex), unit = use((s) => s.settings.unit), all = useMemo(() => points(sessions, ex), [sessions, ex]), k0 = at ? all.findLastIndex((p) => p.id === at) : all.length - 1, body = all.length > 0 && all.every((p) => !p.kg && !bodyOf(p.x)), bare = all.length > 0 && all.every((p) => !p.kg);
+  const [m, setM] = useState<M>(bare ? "one" : "kg"), [pick, setPick] = useState<number | null>(null), k = pick ?? k0, now = all[k] as Point | undefined, old = all[k - 1] as Point | undefined;
   if (!now) return <div className="stat"><header><Thumb e={e} size={72} /><h2>{e?.name}</h2></header><p className="none">아직 기록이 없어요</p></div>;
   const U = m === "idx" ? "" : m === "one" && body ? "회" : unit, val = (p: Point) => (m === "idx" || (m === "one" && body) ? Math.round(p[m]) : +show(p[m])), from = Math.max(0, Math.min(k - 6, all.length - 12)), view = all.slice(from, from + 12), W = 366, H = 170, v = view.map((p) => p[m]), hi = Math.max(...v), lo = Math.min(...v), pad = (hi - lo || hi || 1) * 0.18, X = (i: number) => (view.length === 1 ? W / 2 : 16 + ((W - 32) * i) / (view.length - 1)), Y = (z: number) => 26 + (1 - (z - lo + pad) / (hi - lo + pad * 2)) * (H - 52);
   const line = view.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(p[m]).toFixed(1)}`).join(""), sel = k - from, C = TONE[{ kg: 0, one: 2, vol: 0, idx: 1 }[m]], mx = Math.max(...work(now.x).concat(old ? work(old.x) : []).map((q) => q.kg ?? 0)), top = all.reduce((a, p) => (p.one > a.one ? p : a)), heavy = all.reduce((a, p) => (p.kg > a.kg || (p.kg === a.kg && p.reps > a.reps) ? p : a)), r = (f: (p: Point) => number) => (old && f(old) ? f(now) / f(old) : null), gap = old ? Math.round((now.at - old.at) / 864e5) : 0;
-  const cells: [string, string, string][] = [[body ? "최다 횟수" : "최고 1RM", body ? `${Math.round(top.one)}회` : `${show(top.one)}${unit}`, day(top.at)], ...(body ? [] : [["최고 무게", `${show(heavy.kg)}${unit}`, `${heavy.reps}회`] as [string, string, string]]), ["유효 반복", `${work(now.x).reduce((a, q) => a + stim(q), 0)}회`, old ? `지난번 ${work(old.x).reduce((a, q) => a + stim(q), 0)}회` : ""], ["지금까지", `${all.length}번`, `${all.reduce((a, p) => a + work(p.x).length, 0)}세트`]];
+  const cells: [string, string, string][] = [[body ? "최다 횟수" : "최고 1RM", body ? `${Math.round(top.one)}회` : `${show(top.one)}${unit}`, day(top.at)], ...(bare ? [] : [["최고 무게", `${show(heavy.kg)}${unit}`, `${heavy.reps}회`] as [string, string, string]]), ["유효 반복", `${work(now.x).reduce((a, q) => a + stim(q), 0)}회`, old ? `지난번 ${work(old.x).reduce((a, q) => a + stim(q), 0)}회` : ""], ["지금까지", `${all.length}번`, `${all.reduce((a, p) => a + work(p.x).length, 0)}세트`]];
   return <div className="stat"><header><Thumb e={e} size={72} /><div><h2>{e?.name}</h2><p>{dateOf(now.at)}{old ? ` · ${gap}일 만에` : ""}</p></div></header>
     <div className="duel"><div className="was"><span>지난번</span><b>{old ? (old.kg ? <>{show(old.kg)}<small>{unit}</small></> : <>{old.reps}<small>회</small></>) : "–"}</b><em>{old?.kg ? `${old.reps}회` : ""}</em></div><Icon n="next" s={26} w={2.6} /><div><span>이번</span><b>{now.kg ? <>{show(now.kg)}<small>{unit}</small></> : <>{now.reps}<small>회</small></>}</b><em>{now.kg ? `${now.reps}회` : ""}</em></div></div>
     <div className="gauges"><Gauge t="볼륨" rate={body ? r((p) => work(p.x).reduce((a, q) => a + (q.reps ?? 0), 0)) : r((p) => p.vol)} c={TONE[0]} i={0} /><Gauge t="근성장" rate={r((p) => p.eff)} c={TONE[1]} i={1} /><Gauge t="힘" rate={r((p) => p.one)} c={TONE[2]} i={2} /></div>
-    <div className="seg">{TAB.filter(([z]) => !body || (z !== "kg" && z !== "vol")).map(([z, t]) => <button key={z} aria-pressed={z === m} className={z === m ? "on" : ""} onClick={() => setM(z)}>{z === "one" && body ? "횟수" : t}</button>)}</div>
+    <div className="seg">{TAB.filter(([z]) => (z !== "kg" || !bare) && (z !== "vol" || !body)).map(([z, t]) => <button key={z} aria-pressed={z === m} className={z === m ? "on" : ""} onClick={() => setM(z)}>{z === "one" && body ? "횟수" : t}</button>)}</div>
     <svg className="curve" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${e?.name} ${TAB.find((z) => z[0] === m)![1]} 변화`} key={m + from}>
       <defs><linearGradient id="under" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={C} stopOpacity=".3" /><stop offset="1" stopColor={C} stopOpacity="0" /></linearGradient></defs>
       {view.length > 1 && <><path d={`${line}L${X(view.length - 1)} ${H - 22}L${X(0)} ${H - 22}z`} fill="url(#under)" /><path d={line} className="ln" pathLength={1} style={{ stroke: C }} /></>}

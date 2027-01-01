@@ -1,9 +1,9 @@
 {
   "name": "1rir",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "",
   "scripts": {
-    "test": "tsx tools/coach.test.mts",
+    "test": "tsx tools/coach.test.mts && tsx tools/judge.test.mts",
     "dev": "vite",
     "build": "tsc -p . && vite build && node tools/sw.mjs",
     "build:mate": "tsc -p . && vite build --mode mate --base /1rir/mate/ --outDir dist-mate && node tools/mate.mjs && node tools/sw.mjs dist-mate 1rirm"

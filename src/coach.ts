@@ -2,12 +2,14 @@
 // 순서는 강도 → 중량 → 볼륨. 볼륨(세트 수)은 마지막 수단.
 import type { Exercise, Item } from "./data";
 import { startOf } from "./base";
+import { bodyNow, bodyOf, plain, weight } from "./body";
 
 export type Kind = "w" | "t" | "m";
 export type Feel = "light" | "good" | "heavy" | "pain";
-export interface SetLog { kind: Kind; kg: number | null; reps: number | null; rir: number; done: boolean; lo: number; hi: number; hint?: { kg: number | null; reps: number } }
+export interface SetLog { kind: Kind; kg: number | null; reps: number | null; rir: number; done: boolean; lo: number; hi: number; hint?: { kg: number | null; reps: number };
+  /** 체크한 시각 */ at?: number; /** 이 세트 앞에서 실제로 쉰 초 */ gap?: number; /** 설정한 휴식 초 */ due?: number }
 export interface Call { dir: "up" | "hold" | "down" | "deload" | "learn"; from: number; to: number; why: string }
-export interface SessionEx { uid: string; ex: string; sets: SetLog[]; feel?: Feel; call?: Call; /** 옛 기록에서 어림한 시작 무게 */ est?: "same" | "near" }
+export interface SessionEx { uid: string; ex: string; sets: SetLog[]; feel?: Feel; call?: Call; /** 그날 몸이 보탠 kg(맨몸 운동) */ bw?: number; /** 옛 기록에서 어림한 시작 무게 */ est?: "same" | "near" }
 export interface Session { id: string; day: string; name: string; start: number; end?: number; cond: number; sore: string[]; ex: SessionEx[];
   /** 멈춰 있던 시간(ms) 합 */ idle?: number; /** 지금 멈춤: 멈춘 시각 */ paused?: number; rest?: { end: number; len: number };
   /** 다른 곳에서 가져온 참고 기록 */ ref?: boolean; /** 고친 시각 */ mod?: number;
@@ -22,7 +24,11 @@ export const e1rm = (kg: number, reps: number, rir: number) => kg * (1 + (reps +
 export const repsAt = (one: number, kg: number, rir: number) => (one / kg - 1) * 30 - rir;
 export const round = (kg: number, step: number, dir: "near" | "down" = "near") => Math.max(0, (dir === "down" ? Math.floor(kg / step + 1e-6) : Math.round(kg / step)) * step);
 
-export const range = (e: Exercise, k: Kind): [number, number] => (k === "w" ? [5, 6] : e.kind === "compound" ? (k === "t" ? [5, 7] : [8, 10]) : k === "t" ? [8, 10] : [10, 15]);
+/** 실제로 끼울 수 있는 무게. 원판·기구는 5kg, 덤벨은 소수점 없이. 맨몸이 아니면 0 으로 내려가지 않는다 */
+const fit = (e: Exercise, kg: number, dir: "near" | "down" = "down") => Math.max(e.load === "body" ? 0 : e.step, round(kg, e.step, dir));
+const odd = (e: Exercise, kg: number) => !weight.lb && Math.abs(kg / (e.step >= 5 ? 5 : 1) - Math.round(kg / (e.step >= 5 ? 5 : 1))) > 1e-6;
+
+export const range = (e: Exercise, k: Kind): [number, number] => (k === "w" ? [6, 8] : e.kind === "compound" ? (k === "t" ? [5, 7] : [8, 10]) : k === "t" ? [8, 10] : [10, 15]);
 export const RIR: Record<Kind, number> = { w: 5, t: 1, m: 1 };
 
 export const learning = (sessions: Session[], now = Date.now()) => {
@@ -37,47 +43,72 @@ export interface Past { at: number; s: Session; x: SessionEx }
 export const past = (sessions: Session[], ex: string, all = false): Past[] =>
   sessions.filter((s) => s.end && (all || !s.ref)).flatMap((s) => s.ex.filter((x) => x.ex === ex && x.sets.some((q) => q.done && q.kind !== "w")).map((x) => ({ at: s.start, s, x }))).sort((a, b) => a.at - b.at);
 
-const hard = (x: SessionEx, k?: Kind) => x.sets.filter((q) => q.done && q.kg !== null && q.reps !== null && q.kind !== "w" && (!k || q.kind === k)) as (SetLog & { kg: number; reps: number })[];
-export const best = (x: SessionEx) => Math.max(0, ...hard(x).map((q) => e1rm(q.kg, q.reps, q.rir)));
+export const hard = (x: SessionEx, k?: Kind) => x.sets.filter((q) => q.done && q.kg !== null && q.reps !== null && q.kind !== "w" && (!k || q.kind === k)).map((q) => plain(x, q)) as (SetLog & { kg: number; reps: number })[];
+export const best = (x: SessionEx) => Math.max(0, ...hard(x).map((q) => e1rm(q.kg + bodyOf(x), q.reps, q.rir)));
+/** 오래 쉬고 한 세트 / 덜 쉬고 한 세트. 쉰 시간을 모르면 둘 다 아니다 */
+export const long = (q: SetLog) => !!q.gap && !!q.due && q.gap > Math.max(q.due * 1.5, q.due + 45);
+export const short = (q: SetLog) => !!q.gap && !!q.due && q.gap < q.due * 0.6;
 
-/** 다음 중량. 한 단계 올려도 목표 하한 +1회가 예상되면 바로 올린다. */
+/** 다음 중량을 끼울 수 있는 무게로 맞춘다. 62.5kg 를 들었으면 60 과 65 가운데 목표 횟수가 나올 쪽 */
 export function next(e: Exercise, k: "t" | "m", hist: Past[], coaching: boolean): { kg: number | null; reps: number; call?: Call } {
+  const q = raw(e, k, hist, coaching); if (q.kg === null || !odd(e, q.kg)) return q;
+  const B = bodyNow(e.id), [lo, hi] = range(e, k), one = e1rm(q.kg + B, q.reps, RIR[k]), g = e.step >= 5 ? 5 : e.step, top = Math.ceil(q.kg / g) * g, low = Math.max(e.load === "body" ? 0 : g, Math.floor(q.kg / g) * g);
+  const kg = q.call?.dir !== "down" && coaching && repsAt(one, top + B, RIR[k]) >= lo - 0.5 ? top : low;
+  return { kg, reps: Math.max(lo, Math.min(hi, Math.round(repsAt(one, kg + B, RIR[k])))), call: q.call && { ...q.call, to: kg, dir: q.call.dir === "hold" && kg > q.call.from ? "up" : q.call.dir } };
+}
+/** 한 단계 올려도 목표 하한 +1회가 예상되면 바로 올린다. */
+function raw(e: Exercise, k: "t" | "m", hist: Past[], coaching: boolean): { kg: number | null; reps: number; call?: Call } {
   const [lo, hi] = range(e, k);
   const last = hist.at(-1);
   if (!last) return { kg: null, reps: lo };
-  let set = hard(last.x, k);
+  let set = hard(last.x, k); const B = bodyNow(e.id) || bodyOf(last.x), every = hard(last.x), was = bodyOf(last.x);
+  // 본세트를 점점 올려 했으면 목표 횟수를 채운 가장 무거운 세트가 기준
+  if (k === "m" && set.length > 1) { const ok = set.filter((q) => q.reps >= lo); if (ok.length) { const h = Math.max(...ok.map((q) => q.kg)); set = set.filter((q) => q.kg === h); } }
+  // 탑세트보다 무겁게 한 세트가 있으면 탑세트 무게가 낮게 잡힌 것이다
+  if (k === "t" && set.length && every.some((q) => q.kg + was > (set[0].kg + was) * 1.02 && e1rm(q.kg + was, q.reps, q.rir) > e1rm(set[0].kg + was, set[0].reps, set[0].rir)) && coaching && last.x.feel !== "pain") {
+    const one = best(last.x), h = Math.max(...every.map((q) => q.kg)), to = Math.max(set[0].kg, round(one / (1 + (Math.round((lo + hi) / 2) + RIR[k]) / 30) - B, e.step, "down"));
+    return { kg: to, reps: Math.max(lo, Math.min(hi, Math.floor(repsAt(one, to + B, RIR[k])))), call: { dir: to > set[0].kg ? "up" : "hold", from: set[0].kg, to, why: `${h}kg까지 들었음` } };
+  }
   if (!set.length) { // 이 종류를 아직 안 해 봤으면 다른 세트에서 환산
     const one = best(last.x);
     if (!one) return { kg: null, reps: lo };
-    return { kg: round(one / (1 + (Math.round((lo + hi) / 2) + RIR[k]) / 30), e.step, "down"), reps: lo };
+    return { kg: Math.max(0, round(one / (1 + (Math.round((lo + hi) / 2) + RIR[k]) / 30) - B, e.step, "down")), reps: lo };
   }
   const kg = set[0].kg;
   set = set.filter((q) => q.kg === kg);
   const reps = Math.min(...set.map((q) => q.reps));
   const first = set[0];
-  // 1 RIR 이었다면 다음 세트는 줄어야 한다. 같은 무게로 끝까지 줄지 않았으면 더 남긴 것으로 본다
-  const flat = k === "m" && set.length > 1 && set.at(-1)!.reps >= first.reps && set.at(-1)!.rir >= 1 ? 1 : 0;
+  // 같은 무게로 뒤 세트에서 더 했으면 첫 세트에 힘이 남은 것이다. 그대로인 것은 문제 삼지 않는다
+  const late = set.some(long);
+  const flat = k === "m" && !late && set.length > 1 && set.at(-1)!.reps > first.reps && set.at(-1)!.rir >= 1 ? 1 : 0;
   if (kg === 0 && e.load === "body") { // 맨몸: 횟수 상한을 채우면 무게를 든다
-    if (coaching && first.reps >= hi) return { kg: e.step, reps: lo, call: { dir: "up", from: 0, to: e.step, why: `${first.reps}회 달성` } };
+    if (coaching && first.reps >= hi && !late && last.x.feel !== "pain") return { kg: e.step, reps: lo, call: { dir: "up", from: 0, to: e.step, why: `${first.reps}회 달성` } };
     return { kg: 0, reps: Math.min(hi, first.reps + 1), call: { dir: coaching ? "hold" : "learn", from: 0, to: 0, why: "횟수 +1" } };
   }
   if (!coaching) return { kg, reps: Math.min(hi, first.reps), call: { dir: "learn", from: kg, to: kg, why: "" } };
 
   const feel = last.x.feel;
-  if (feel === "pain") { const to = round(kg * 0.85, e.step, "down"); return { kg: to, reps: hi, call: { dir: "down", from: kg, to, why: "통증" } }; }
+  if (feel === "pain") { const to = fit(e, kg * 0.85); return { kg: to, reps: hi, call: { dir: "down", from: kg, to, why: "통증" } }; }
   // 남긴 횟수를 기준(1 RIR)으로 고치고, 느낌을 반영
   const eff = first.reps + flat + (first.rir - RIR[k]) + (feel === "light" ? 1.5 : feel === "heavy" ? -1 : 0);
-  const one = kg * (1 + (eff + RIR[k]) / 30);
+  const one = (kg + B) * (1 + (eff + RIR[k]) / 30);
+  // 덜 쉬어서 모자랐으면 무게 탓이 아니다
+  if (eff < lo && short(first)) return { kg, reps: lo, call: { dir: "hold", from: kg, to: kg, why: "휴식이 짧았음" } };
+  // 막 올린 무게는 두 회까지 모자라도 세 번은 해 본다(5kg 은 작은 무게에서 큰 계단이다)
+  const fresh = hist.slice(-4, -1).some((h) => { const p = hard(h.x, k)[0]; return p && p.kg < kg; });
+  if (eff >= lo - 2 && eff < lo && fresh) return { kg, reps: lo, call: { dir: "hold", from: kg, to: kg, why: "막 올린 무게" } };
   if (eff < lo) {
-    const to = Math.min(kg - e.step, round(one / (1 + (lo + 1.5 + RIR[k]) / 30), e.step, "down"));
-    return { kg: Math.max(0, to), reps: lo + 1, call: { dir: "down", from: kg, to: Math.max(0, to), why: `${first.reps}회 < ${lo}회` } };
+    const to = Math.max(e.load === "body" ? 0 : Math.min(kg, e.step), Math.min(kg - e.step, round(one / (1 + (lo + 1.5 + RIR[k]) / 30) - B, e.step, "down")));
+    return { kg: to, reps: lo + 1, call: { dir: to < kg ? "down" : "hold", from: kg, to, why: `${first.reps}회 < ${lo}회` } };
   }
   let to = kg;
-  const cap = Math.max(kg + e.step, kg * 1.1); // 한 번에 10% 까지
-  while (to + e.step <= cap + 1e-6 && repsAt(one, to + e.step, RIR[k]) >= (eff >= hi && to === kg ? lo : lo + 1)) to += e.step;
-  // 중량 단계가 커서 예상만으로는 못 올릴 때: 모든 세트가 상한이면 올린다
-  if (to === kg && reps >= hi) to = kg + e.step;
-  if (to > kg) return { kg: to, reps: Math.max(lo, Math.min(hi, Math.floor(repsAt(one, to, RIR[k])))), call: { dir: "up", from: kg, to, why: `${first.reps}회 @${first.rir}` } };
+  // 오래 쉬고 낸 횟수로는 올리지 않는다
+  if (k === "m" && late) return { kg, reps: Math.max(lo, Math.min(hi, first.reps)), call: { dir: "hold", from: kg, to: kg, why: "오래 쉬었음" } };
+  const cap = Math.max(kg + e.step, (kg + B) * 1.1 - B); // 한 번에 10% 까지
+  while (to + e.step <= cap + 1e-6 && repsAt(one, to + e.step + B, RIR[k]) >= (eff >= hi && to === kg ? lo : lo + 1)) to += e.step;
+  // 중량 단계가 커서 예상만으로는 못 올릴 때: 모든 세트가 상한이면 올린다. 올렸을 때 횟수가 너무 떨어지면 횟수를 더 쌓는다
+  if (to === kg && reps >= hi) { if (repsAt(one, kg + e.step + B, RIR[k]) >= lo - 2 || (e.load === "body" && !B)) to = kg + e.step; else return { kg, reps: first.reps + 1, call: { dir: "hold", from: kg, to: kg, why: `${first.reps} → ${first.reps + 1}회` } }; }
+  if (to > kg) return { kg: to, reps: Math.max(lo, Math.min(hi, Math.floor(repsAt(one, to + B, RIR[k])))), call: { dir: "up", from: kg, to, why: `${first.reps}회 @${first.rir}` } };
   return { kg, reps: Math.min(hi, first.reps + 1), call: { dir: "hold", from: kg, to: kg, why: `${first.reps} → ${Math.min(hi, first.reps + 1)}회` } };
 }
 
@@ -113,7 +144,7 @@ export function plan(e: Exercise, item: Item, sessions: Session[], o: { coaching
       if (hist.at(-1)?.x.sets.some((q) => q.kind === "m" && q.rir === 0)) m += 1; else failLast = true;
     }
   }
-  const fix = (kg: number | null) => (kg === null ? null : ease === 1 ? kg : round(kg * ease, e.step, "down"));
+  const fix = (kg: number | null) => (kg === null ? null : ease === 1 ? kg : fit(e, kg * ease));
   if (ease !== 1 && call) call = { dir: "deload", from: call.from, to: fix(call.to)!, why: o.deload ? "디로드" : "컨디션" };
   const top = fix(T.kg), main = fix(M.kg);
   const sets: SetLog[] = [];
@@ -121,10 +152,12 @@ export function plan(e: Exercise, item: Item, sessions: Session[], o: { coaching
   // 채널 기준: 고립은 0~1 RIR. 마지막 본세트는 실패까지. 무릎에 부담이 큰 맨몸 운동은 뺀다
   const last0 = e.kind === "iso" && e.load !== "body" && rir === 1 && !o.sore;
   const ref = top ?? main;
-  for (let i = 0; i < w; i++) { const f = w === 1 ? 0.6 : [0.5, 0.75, 0.85][Math.min(i, 2)]; add("w", ref === null ? null : round(ref * f, e.step, "near"), i === 0 ? 6 : 5, i === 0 ? 6 : 5); }
+  // 웜업: 20번 들 무게로 8회, 12번 들 무게로 6회(채널 기준). 더 늘리면 8번 들 무게로 3회
+  const one = ref === null ? 0 : (ref + bodyNow(e.id)) * (1 + ((top !== null ? T.reps : M.reps) + rir) / 30);
+  for (let i = 0; i < w; i++) { const [rm, n] = [[20, 8], [12, 6], [8, 3]][Math.min(i, 2)]; add("w", ref === null ? null : fit(e, Math.max(0, one / (1 + rm / 30) - bodyNow(e.id)), "near"), n, rm - n); }
   for (let i = 0; i < t; i++) add("t", top, T.reps, rir);
   for (let i = 0; i < m; i++) add("m", main, M.reps, (failLast || last0) && i === m - 1 ? 0 : rir);
-  return { uid: item.uid, ex: e.id, sets, call, ...(T.est ? { est: T.est } : {}) };
+  return { uid: item.uid, ex: e.id, sets, call, ...(bodyNow(e.id) ? { bw: bodyNow(e.id) } : {}), ...(T.est ? { est: T.est } : {}) };
 }
 
 /** 최근 두 번의 세션에서 힘듦·낮은 컨디션이 겹치거나 6주 연속이면 디로드를 권한다 */

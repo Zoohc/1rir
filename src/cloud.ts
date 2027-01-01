@@ -45,7 +45,7 @@ function take(got: Row[], k: Mark) {
   if (!got.length) return; const mine = rows(S.get()), ss: Session[] = [], gone: string[] = []; let setup: Partial<S.State> | null = null, act: Session | null | undefined;
   for (const r of got) {
     const own = mine.get(r.id), clean = k.first || own === undefined || hash(own ?? "") === k.sig[r.id];
-    if (r.id === SETUP) { if (clean && r.body) { const q = JSON.parse(r.body) as S.State; setup = { ...q, routine: S.whole(q.routine) }; } }
+    if (r.id === SETUP) { if (clean && r.body) { const q = JSON.parse(r.body) as S.State; setup = S.upgrade({ ...q, routine: S.whole(q.routine) }); } }
     else if (r.id === NOW) { if (r.body && (k.first ? !S.get().active : clean)) act = JSON.parse(r.body); }
     else if (r.gone) gone.push(r.id);
     else if (r.body && own !== null) { const far = JSON.parse(r.body) as Session, mine = own ? (JSON.parse(own) as Session) : null; if (mine && own !== r.body && (mine.mod ?? 0) > (far.mod ?? 0)) { k.sig[r.id] = ""; continue; } if (clean) ss.push(far); }

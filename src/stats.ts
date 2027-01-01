@@ -1,14 +1,15 @@
 // 지난번과 견주는 숫자들. 링, 종목 화면, 공유 이미지가 같은 계산을 쓴다.
 import { e1rm, type Session, type SessionEx, type SetLog } from "./coach";
+import { bodyOf, loadOf, plain } from "./body";
 import { find, volumeOf } from "./store";
 
 /** 웜업을 뺀 세트. 그것뿐이면 웜업이라도 */
-export const work = (x: SessionEx): SetLog[] => { const d = x.sets.filter((q) => q.done && q.reps), w = d.filter((q) => q.kind !== "w"); return w.length ? w : d; };
+export const work = (x: SessionEx): SetLog[] => { const d = x.sets.filter((q) => q.done && q.reps).map((q) => plain(x, q)), w = d.filter((q) => q.kind !== "w"); return w.length ? w : d; };
 /** 근성장에 힘이 되는 횟수: 실패 직전 다섯 개 안에 든 것만 센다 */
 export const stim = (q: SetLog) => Math.min(q.reps ?? 0, Math.max(0, 5 - q.rir));
-const eff = (x: SessionEx) => work(x).reduce((a, q) => a + stim(q) * (q.kg || 1), 0);
+const eff = (x: SessionEx) => work(x).reduce((a, q) => a + stim(q) * (loadOf(x, q.kg) || 1), 0);
 /** 추정 1RM. 맨몸은 가장 많이 한 횟수 */
-const one = (x: SessionEx) => Math.max(0, ...work(x).map((q) => (q.kg ? e1rm(q.kg, q.reps ?? 0, q.rir) : 0))) || Math.max(0, ...work(x).map((q) => q.reps ?? 0));
+const one = (x: SessionEx) => Math.max(0, ...work(x).map((q) => (q.kg || bodyOf(x) ? e1rm(loadOf(x, q.kg), q.reps ?? 0, q.rir) : 0))) || Math.max(0, ...work(x).map((q) => q.reps ?? 0));
 
 export interface Point { at: number; id: string; x: SessionEx; kg: number; reps: number; one: number; vol: number; eff: number; /** 근성장 지수. 앞선 네 번의 평균이 100 */ idx: number }
 /** 한 종목의 모든 날, 오래된 것부터 */

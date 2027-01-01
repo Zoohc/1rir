@@ -1,18 +1,26 @@
 import { MATE, NS } from "./site";
 import { useSyncExternalStore } from "react";
-import { FREE, LIBRARY, LOADS, PART_OF, PARTS, ROUTINE, newItem, type Day, type Exercise, type Item } from "./data";
+import { FREE, LIBRARY, LOADS, PART_OF, PARTS, OLD, ROUTINE, newItem, type Day, type Exercise, type Item } from "./data";
+import { added, bodyNow, bodyOf, loadOf, weight } from "./body";
 import { readDocs, type Doc } from "./legacy";
 import { activeMs, e1rm, learning, needDeload, past, plan, range, RIR, round, type Feel, type Kind, type Session, type SetLog } from "./coach";
 
-export interface Settings { theme: "black" | "white"; /** 자극 부위를 색으로 */ tint?: boolean; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string }
+export interface Settings { theme: "black" | "white"; /** 자극 부위를 색으로 */ tint?: boolean; unit: "kg" | "lb"; rest: { w: number; t: number; m: number }; sound: boolean; remind: { hour: number; min: number }; nick: string; /** 몸무게 kg. body0 은 처음 적은 값으로, 그 전의 기록에 쓴다 */ body?: number; body0?: number }
 export interface State { v: 1; routine: Day[]; custom: Exercise[]; sessions: Session[]; active: Session | null; ban: string[]; settings: Settings; deload: boolean; seen: string[]; /** 기본 세트 구성의 판 */ sets?: number; /** 지운 기록. 다른 기기의 파일에서 되살아나지 않게 */ gone?: string[] }
 const KEY = NS;
-const fresh = (): State => ({ v: 1, sets: 2, routine: ROUTINE(), custom: [], sessions: [], active: null, ban: MATE ? [] : ["leg_extension"], deload: false, seen: [], settings: { theme: "black", unit: "kg", rest: { w: 60, t: 120, m: 90 }, sound: true, remind: { hour: 19, min: 0 }, nick: "" } });
+const fresh = (): State => ({ v: 1, sets: 3, routine: ROUTINE(), custom: [], sessions: [], active: null, ban: MATE ? [] : ["leg_extension"], deload: false, seen: [], settings: { theme: "black", unit: "kg", rest: { w: 60, t: 120, m: 90 }, sound: true, remind: { hour: 19, min: 0 }, nick: "" } });
 /** 손대지 않은 옛 기본 세트만 새 기준으로 */
-const upgrade = (s: State): State => {
-  if (s.sets === 2) return s;
+/** 3판: 옛 기본 루틴에서 온 자리는 세트만 새 기준으로 줄이고, 바꿔 넣은 종목은 그대로 둔다. 세트 수를 고치거나 종목을 더한 날은 건드리지 않는다 */
+const slim = (r: Day[]): Day[] => {
+  const base = ROUTINE(), slot = (i: Item) => i.uid.replace(/_[a-z0-9]+$/, ""), sig = (i: Item) => `${slot(i)} ${i.w}${i.t}${i.m}`, pure = (d?: Day) => !!d && !!OLD[d.id] && d.items.map(sig).join() === OLD[d.id];
+  // 팔을 옮기므로 상체와 하체가 둘 다 기본일 때만 함께 바꾼다
+  const ok = (id: string) => pure(r.find((d) => d.id === id)), go = new Set([["ua", "la"], ["ub", "lb"]].filter(([a, b]) => ok(a) && ok(b)).flat()), had = new Map(r.filter((d) => go.has(d.id)).flatMap((d) => d.items.map((i) => [`${d.id[1]}${slot(i)}`, i] as const)));
+  return r.map((d) => { const b = go.has(d.id) && base.find((q) => q.id === d.id); return b ? { ...d, items: b.items.map((i) => { const mine = had.get(`${d.id[1]}${i.ex}`); return mine ? { ...i, uid: mine.uid, ex: mine.ex } : i; }) } : d; });
+};
+export const upgrade = (s: State): State => {
+  if (s.sets === 3) return s; if (s.sets === 2) return { ...s, sets: 3, routine: slim(s.routine), custom: (s.custom ?? []).map((e) => (e.load !== "dumbbell" && e.step % 5 === 2.5 ? { ...e, step: 5 } : e)) }; // 원판 5kg 단위
   const old: Record<string, [string, Partial<Item>]> = { machine_press: ["2,1,2", { w: 1 }], smith_ohp: ["2,1,1", { w: 1 }], rdl: ["2,1,2", { m: 1 }] };
-  return { ...s, sets: 2, routine: s.routine.map((d) => ({ ...d, items: d.items.map((i) => { const o = old[i.ex]; return o && `${i.w},${i.t},${i.m}` === o[0] ? { ...i, ...o[1] } : i; }) })) };
+  return upgrade({ ...s, sets: 2, routine: s.routine.map((d) => ({ ...d, items: d.items.map((i) => { const o = old[i.ex]; return o && `${i.w},${i.t},${i.m}` === o[0] ? { ...i, ...o[1] } : i; }) })) });
 };
 // localStorage 는 5MB 쯤에서 가득 찬다. 넘치면 최근 300번만 두고, 전체는 disk.ts 가 IndexedDB 에 쓴다
 let cut = false, over = false; interface Kept extends State { part?: boolean }
@@ -26,11 +34,12 @@ const load = (): State => {
   try { const raw = localStorage.getItem(KEY); if (raw) { const { part, ...s } = JSON.parse(raw) as Kept; cut = !!part; const f = fresh(); return upgrade({ ...f, ...s, routine: whole(s.routine ?? f.routine), sets: s.sets, settings: { ...f.settings, ...s.settings } }); } } catch { /* 저장소를 못 쓰는 환경 */ }
   return fresh();
 };
-let state = load();
+const sync = (s: State) => { weight.lb = s.settings.unit === "lb"; weight.now = s.settings.body ?? 0; weight.first = s.settings.body0 ?? weight.now; return s; };
+let state = sync(load());
 const subs = new Set<() => void>();
 export const get = () => state;
 export const set = (f: (s: State) => Partial<State>) => {
-  state = { ...state, ...f(state) };
+  state = sync({ ...state, ...f(state) });
   save();
   subs.forEach((g) => g());
 };
@@ -50,10 +59,10 @@ export const toKg = (v: number, unit = state.settings.unit) => (unit === "lb" ? 
 export const stepOf = (e: Exercise, unit = state.settings.unit) => (unit === "lb" ? Math.max(1, Math.round(e.step * 2)) / LB : e.step);
 
 export const volume = (s: Session, f = find) => s.ex.reduce((sum, x) => sum + volumeOf(x, f), 0);
-export const volumeOf = (x: Session["ex"][0], f = find) => x.sets.reduce((a, q) => a + (q.done ? (q.kg ?? 0) * (q.reps ?? 0) * (f(x.ex)?.mult ?? 1) : 0), 0);
+export const volumeOf = (x: Session["ex"][0], f = find) => x.sets.reduce((a, q) => a + (q.done ? loadOf(x, q.kg) * (q.reps ?? 0) * (f(x.ex)?.mult ?? 1) : 0), 0);
 
 /** 한 종목을 한 줄로: 가장 무거운 세트와 세트 수 */
-export const bestText = (x: Session["ex"][0]) => { const q = x.sets.filter((z) => z.done && z.kind !== "w"), l = q.length ? q : x.sets, kg = Math.max(0, ...l.map((z) => z.kg ?? 0)); return `${kg ? show(kg) + state.settings.unit : "맨몸"} ${l.length}세트`; };
+export const bestText = (x: Session["ex"][0]) => { const q = x.sets.filter((z) => z.done && z.kind !== "w"), l = q.length ? q : x.sets, kg = Math.max(0, ...l.map((z) => added(x, z.kg ?? 0))); return `${kg ? show(kg) + state.settings.unit : "맨몸"} ${l.length}세트`; };
 
 /** 부위별 실패 근접 세트 수 (웜업 제외). 보조 근육은 절반 */
 export const hardSets = (ss: Session[]) => {
@@ -95,7 +104,10 @@ export const editSet = (x: number, i: number, p: Partial<SetLog>) => edit((a) =>
 /** 같은 종류에서 무게가 같거나 빈 다음 세트로 중량을 잇는다 */
 export const setKg = (x: number, i: number, kg: number) => edit((a) => ({ ...a, ex: a.ex.map((q, k) => (k !== x ? q : { ...q, sets: q.sets.map((z, n) => (n === i || (n > i && !z.done && z.kind === q.sets[i].kind && (z.kg === null || z.kg === q.sets[i].kg)) ? { ...z, kg } : z)) })) }));
 /** 처음 하는 운동: 방금 한 탑세트로 본세트 무게를 잡아 준다 */
-export const guessMain = (x: number, kg: number, reps: number, rir: number) => edit((a) => ({ ...a, ex: a.ex.map((q, k) => { if (k !== x) return q; const e = find(q.ex)!, [lo, hi] = range(e, "m"); const to = round(e1rm(kg, reps, rir) / (1 + (Math.round((lo + hi) / 2) + 1) / 30), e.step, "down"); return { ...q, sets: q.sets.map((z) => (z.kind !== "m" || z.done ? z : z.kg === null && (z.hint?.kg ?? null) === null ? { ...z, hint: { kg: to, reps: lo } } : q.est && to > 0 && z.kg === z.hint?.kg ? { ...z, kg: to, hint: { kg: to, reps: lo } } : z)) }; }) }));
+export const guessMain = (x: number, kg: number, reps: number, rir: number) => edit((a) => ({ ...a, ex: a.ex.map((q, k) => { if (k !== x) return q; const e = find(q.ex)!, [lo, hi] = range(e, "m"); const to = Math.max(e.load === "body" ? 0 : e.step, round(e1rm(loadOf(q, kg), reps, rir) / (1 + (Math.round((lo + hi) / 2) + 1) / 30) - bodyOf(q), e.step, "down")); return { ...q, sets: q.sets.map((z) => (z.kind !== "m" || z.done ? z : z.kg === null && (z.hint?.kg ?? null) === null ? { ...z, hint: { kg: to, reps: lo } } : q.est && to > 0 && z.kg === z.hint?.kg ? { ...z, kg: to, hint: { kg: to, reps: lo } } : z)) }; }) }));
+/** 세트 체크. 앞 세트부터 지난 시간에서 드는 시간(한 번에 4초)을 빼 실제 휴식으로 적는다. 몰아서 누르거나 자리를 비운 것은 적지 않는다 */
+export const check = (x: number, i: number, kg: number, reps: number) => edit((a) => ({ ...a, ex: a.ex.map((q, k) => { if (k !== x) return q; const at = Date.now(), prev = q.sets.filter((z, n) => n !== i && z.done && z.at).sort((p, r) => r.at! - p.at!)[0], gap = prev ? Math.round((at - prev.at!) / 1000 - reps * 4) : 0;
+  return { ...q, ...(bodyNow(q.ex) ? { bw: bodyNow(q.ex) } : {}), sets: q.sets.map((z, n) => { if (n !== i) return z; const { gap: _, due: __, ...r } = z; return { ...r, done: true, kg, reps, at, ...(prev && gap >= 15 && gap <= 1200 ? { gap, due: state.settings.rest[prev.kind] } : {}) }; }) }; }) }));
 export function addSet(x: number, kind: Kind) {
   edit((a) => ({ ...a, ex: a.ex.map((q, k) => {
     if (k !== x) return q;
@@ -164,7 +176,7 @@ export function absorb(j: Partial<State>): number {
 export function readAny(docs: Doc[]): Import {
   const out: Import = { sessions: [], made: [], dup: 0 }, rest: Doc[] = [];
   for (const d of docs) { const p = /^\[/m.test(d.text) && /짐워크|\]\s*\d{4}년/.test(d.text.normalize("NFC")) ? null : parseText(d.text.normalize("NFC")); if (p && (p.sessions.length || p.dup)) { out.sessions.push(...p.sessions); out.made.push(...p.made); out.dup += p.dup; } else rest.push(d); }
-  const sig = (s: Session) => new Date(s.start).toDateString() + s.ex.map((x) => x.ex + x.sets.map((q) => q.kg + "x" + q.reps)).join(), have = new Set(state.sessions.map(sig));
+  const sig = (s: Session) => new Date(s.start).toDateString() + s.ex.map((x) => x.ex + x.sets.map((q) => added(x, q.kg ?? 0) + "x" + q.reps)).join(), have = new Set(state.sessions.map(sig));
   const f = readDocs(rest, (n) => { const e = [...state.custom, ...out.made].find((c) => c.name === n) ?? custom(n, guess(n)); if (!out.made.includes(e) && !state.custom.includes(e)) out.made.push(e); return e.id; });
   out.made = out.made.filter((m) => out.sessions.concat(f.sessions).some((s) => s.ex.some((x) => x.ex === m.id)));
   for (const s of f.sessions) if (have.has(sig(s))) out.dup++; else out.sessions.push(s);
@@ -230,7 +242,7 @@ export function toText(s: Session): string {
   for (const x of s.ex) {
     const e = find(x.ex);
     L.push(`${e?.name ?? x.ex}${x.feel ? ` (${FEEL[x.feel]})` : ""}${e?.custom ? ` #${PARTS[e.main]}/${e.kind === "iso" ? "고립" : "복합"}/${LOADS[e.load]}/${e.mult}/${e.step}` : ""}`);
-    for (const q of x.sets) L.push(`  ${KN[q.kind]} ${e?.load === "body" ? (q.kg ? `맨몸+${show(q.kg)}${u}` : "맨몸") : `${show(q.kg ?? 0)}${u}`} × ${q.reps}회${s.ref ? "" : ` (RIR ${q.rir})`}`);
+    for (const q of x.sets) L.push(`  ${KN[q.kind]} ${e?.load === "body" ? (added(x, q.kg ?? 0) ? `맨몸+${show(added(x, q.kg ?? 0))}${u}` : "맨몸") : `${show(q.kg ?? 0)}${u}`} × ${q.reps}회${s.ref ? "" : ` (RIR ${q.rir})`}`);
   }
   const h = Object.entries(hardSets([s])).sort((a, b) => b[1] - a[1]);
   if (h.length) L.push("", h.map(([p, n]) => `${PARTS[p] ?? p} ${n}세트`).join(", "));
@@ -239,7 +251,7 @@ export function toText(s: Session): string {
 export const allText = () => [...state.sessions].sort((a, b) => a.start - b.start).map(toText).join("\n\n\n");
 
 const guess = (n: string): string => ([[/데드|햄|레그\s*컬/, "hamstrings"], [/힙|둔근|스플릿|런지|글루트/, "glutes"], [/카프|종아리/, "calves"], [/스쿼트|레그|사두|시시|노르딕/, "quads"], [/숄더|레터럴|사레|사이드|후면|리버스|페이스|오버헤드 프레스|밀리터리/, "shoulders"], [/삼두|푸시\s*다운|익스텐션|딥스|스컬/, "triceps"], [/리스트|전완/, "forearms"], [/컬|이두/, "biceps"], [/슈러그|티바|티 바/, "upper_back"], [/풀|로우|랫|등/, "lats"], [/크런치|레이즈|플랭크|복근|싯업/, "abs"]] as [RegExp, string][]).find(([r]) => r.test(n))?.[1] ?? "chest";
-export const custom = (name: string, main: string, kind: Exercise["kind"] = "iso", load: Exercise["load"] = "machine", mult = 1, step = 2.5, motion?: string): Exercise => ({ id: "c_" + uid(), name, main, muscles: { [main]: 1 }, kind, load, mult, step, bias: "mid", cues: [], custom: true, motion });
+export const custom = (name: string, main: string, kind: Exercise["kind"] = "iso", load: Exercise["load"] = "machine", mult = 1, step = 5, motion?: string): Exercise => ({ id: "c_" + uid(), name, main, muscles: { [main]: 1 }, kind, load, mult, step, bias: "mid", cues: [], custom: true, motion });
 
 export interface Import { sessions: Session[]; made: Exercise[]; dup: number }
 /** 복사한 글을 그대로 읽는다. 손으로 적은 "80kg x 7" 같은 줄도 받는다 */
@@ -272,7 +284,7 @@ export function parseText(text: string, st = state): Import {
     let e = [...all(st), ...made].find((x) => key(x.name) === key(name));
     if (!e) {
       const t = n[3]?.split("/") ?? [];
-      e = custom(name, back(PARTS, t[0] ?? "") ?? guess(name), t[1] === "복합" ? "compound" : "iso", back(LOADS, t[2] ?? "") ?? "machine", +(t[3] ?? 1) || 1, +(t[4] ?? 2.5) || 2.5); made.push(e);
+      e = custom(name, back(PARTS, t[0] ?? "") ?? guess(name), t[1] === "복합" ? "compound" : "iso", back(LOADS, t[2] ?? "") ?? "machine", +(t[3] ?? 1) || 1, +(t[4] ?? 5) || 5); made.push(e);
     }
     ex = { uid: e.id + "_" + uid(), ex: e.id, sets: [], feel: n[2] ? back(FEEL, n[2]) : undefined }; cur.ex.push(ex);
   }

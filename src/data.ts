@@ -7,7 +7,7 @@ export interface Exercise {
   /** 적은 kg 에 곱할 수: 덤벨 두 개·한 팔씩 = 2 */
   mult: number; step: number; bias: "stretch" | "mid" | "short"; cues: string[]; custom?: boolean;
 }
-const K = (id: string, name: string, main: string, muscles: Exercise["muscles"], kind: Exercise["kind"], load: Load, mult: number, step: number, bias: Exercise["bias"], cues: string[]): Exercise => ({ id, name, motion: id, main, muscles, kind, load, mult, step, bias, cues });
+const K = (id: string, name: string, main: string, muscles: Exercise["muscles"], kind: Exercise["kind"], load: Load, mult: number, step: number, bias: Exercise["bias"], cues: string[]): Exercise => ({ id, name, motion: id, main, muscles, kind, load, mult, step: step === 2.5 ? 5 : step, bias, cues }); // 원판은 5kg 단위로
 const C = "compound", I = "iso";
 
 export const LIBRARY: Exercise[] = [
@@ -137,15 +137,22 @@ export interface Item { uid: string; ex: string; w: number; t: number; m: number
 export interface Day { id: string; name: string; dow: number; items: Item[] }
 const it = (ex: string, w: number, t: number, m: number): Item => ({ uid: ex + "_" + Math.random().toString(36).slice(2, 8), ex, w, t, m });
 
-/** 세트 근거: 채널 "30분만에 끝낸다" 영상. 프레스·로우 웜업 1, 첫 세트 5~7회 고중량, 다음 8~10회 중간중량, 사레는 웜업 없이, RDL 은 2세트.
- *  스쿼트·RDL 의 웜업 2 와 종아리·사두 고립은 영상에 없어 따로 정한 것 */
-/** 급진적 과부하 채널이 공개한 주 4회 상체·하체 루틴 + 레그 익스텐션 자리의 사두 고립, 종아리 */
+/** 종목은 급진적 과부하 채널의 주 4회 상체·하체 루틴. 상체 날이 빠듯해서 팔은 채널이 권하는 대로 하체 날 맨 앞으로 옮겼다.
+ *  세트 수는 그 영상에 나오지 않는다. 같은 채널의 30분 루틴(벤치 2, 로우 3, 사레 2, 스쿼트 계열 3, RDL 2)을 따르고, 주 8세트에 가깝게 등과 어깨를 하나씩 더했다 */
 export const ROUTINE = (): Day[] => [
-  { id: "ua", name: "상체 A", dow: 1, items: [it("machine_press", 1, 1, 2), it("incline_db_fly", 0, 1, 2), it("one_arm_pulldown", 1, 1, 2), it("tbar_row", 1, 1, 2), it("smith_ohp", 1, 1, 1), it("cable_lateral", 0, 1, 2), it("incline_curl", 0, 1, 2), it("overhead_cable_ext", 0, 1, 2)] },
-  { id: "la", name: "하체 A", dow: 2, items: [it("smith_squat", 2, 1, 2), it("rdl", 2, 1, 1), it("reverse_nordic", 1, 1, 2), it("lying_curl", 0, 1, 2), it("standing_calf", 0, 1, 2)] },
-  { id: "ub", name: "상체 B", dow: 4, items: [it("machine_press", 1, 1, 2), it("incline_db_fly", 0, 1, 2), it("neutral_pulldown", 1, 1, 2), it("reverse_pec_deck", 0, 1, 2), it("db_lateral", 0, 1, 2), it("preacher_curl", 0, 1, 2), it("overhead_db_ext", 0, 1, 2)] },
-  { id: "lb", name: "하체 B", dow: 5, items: [it("hack_squat", 2, 1, 2), it("split_squat", 1, 1, 2), it("sissy_squat", 1, 1, 2), it("seated_curl", 0, 1, 2), it("seated_calf", 0, 1, 2)] },
+  { id: "ua", name: "상체 A", dow: 1, items: [it("machine_press", 1, 1, 1), it("incline_db_fly", 0, 1, 1), it("one_arm_pulldown", 1, 1, 1), it("tbar_row", 1, 1, 2), it("smith_ohp", 1, 1, 1), it("cable_lateral", 0, 1, 1)] },
+  { id: "la", name: "하체 A", dow: 2, items: [it("incline_curl", 0, 1, 1), it("overhead_cable_ext", 0, 1, 1), it("smith_squat", 2, 1, 2), it("rdl", 2, 1, 1), it("lying_curl", 0, 1, 1)] },
+  { id: "ub", name: "상체 B", dow: 4, items: [it("machine_press", 1, 1, 1), it("incline_db_fly", 0, 1, 1), it("neutral_pulldown", 1, 1, 2), it("reverse_pec_deck", 0, 1, 1), it("db_lateral", 0, 1, 2)] },
+  { id: "lb", name: "하체 B", dow: 5, items: [it("preacher_curl", 0, 1, 1), it("overhead_db_ext", 0, 1, 1), it("hack_squat", 1, 1, 2), it("split_squat", 1, 1, 1), it("seated_curl", 0, 1, 1)] },
 ];
-export const newItem = (e: Exercise): Item => (e.kind === "compound" ? it(e.id, ["quads", "hamstrings", "glutes"].includes(e.main) && e.load !== "body" ? 2 : 1, 1, 2) : it(e.id, 0, 1, 2));
+/** 2판까지의 기본 루틴: 종목 웜업·탑·본 */
+export const OLD: Record<string, string> = {
+  ua: "machine_press 112,incline_db_fly 012,one_arm_pulldown 112,tbar_row 112,smith_ohp 111,cable_lateral 012,incline_curl 012,overhead_cable_ext 012",
+  la: "smith_squat 212,rdl 211,reverse_nordic 112,lying_curl 012,standing_calf 012",
+  ub: "machine_press 112,incline_db_fly 012,neutral_pulldown 112,reverse_pec_deck 012,db_lateral 012,preacher_curl 012,overhead_db_ext 012",
+  lb: "hack_squat 212,split_squat 112,sissy_squat 112,seated_curl 012,seated_calf 012" };
+/** 웜업 두 세트는 바벨과 스미스로 하는 큰 하체 운동만 */
+const big = (e: Exercise) => ["quads", "hamstrings", "glutes"].includes(e.main) && (e.load === "barbell" || e.id.startsWith("smith_"));
+export const newItem = (e: Exercise): Item => (e.kind === "compound" ? it(e.id, big(e) ? 2 : 1, 1, 1) : it(e.id, 0, 1, 1));
 /** 계획 없이 그날 고르는 날 */
 export const FREE: Day = { id: "free", name: "자유운동", dow: -1, items: [] };
